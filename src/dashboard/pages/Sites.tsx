@@ -115,7 +115,7 @@ export function Sites({ readOnly = false }: { readOnly?: boolean }) {
           {!readOnly && (
             <>
               <p className="mt-1 text-sm text-stone-500">You'll get a one-line script to put on it.</p>
-              <button className="btn-dark mt-5" onClick={() => setAdding(true)}>
+              <button className="btn-dark mt-6" onClick={() => setAdding(true)}>
                 <PlusIcon size={16} /> Add your first website
               </button>
             </>
@@ -167,7 +167,7 @@ function AllSitesCard({ sites, sparks }: { sites: Site[]; sparks: SiteSpark[] | 
     revenue.set(c, (revenue.get(c) ?? 0) + s.revenue);
   }
   return (
-    <div className="card flex flex-col p-5">
+    <div className="card flex flex-col p-6">
       <div className="flex h-9 items-center gap-3">
         <div className="flex -space-x-1.5">
           {sites.slice(0, 3).map((s) => (
@@ -187,7 +187,7 @@ function AllSitesCard({ sites, sparks }: { sites: Site[]; sparks: SiteSpark[] | 
 
 function SiteCard({ site, spark, readOnly }: { site: Site; spark?: SiteSpark; readOnly: boolean }) {
   return (
-    <div className="card group relative flex flex-col p-5 transition-[border-color,box-shadow] hover:border-stone-300 hover:shadow-md">
+    <div className="card group relative flex flex-col p-6 transition-[border-color,box-shadow] hover:border-stone-300 hover:shadow-md">
       <div className="flex h-9 items-center gap-3">
         <Favicon domain={site.domain} size={22} />
         <button
@@ -229,6 +229,14 @@ function Online({ n }: { n: number }) {
 function Sparkline({ series }: { series?: Point[] }) {
   const c = useChartColors();
   if (!series) return <div className="mt-4 h-20 animate-pulse rounded-lg bg-stone-100" />;
+  // Nothing in the period: a quiet baseline, not a solid line that reads like data.
+  if (!series.some((p) => p.visitors || p.revenue)) {
+    return (
+      <div className="mt-4 flex h-20 items-end pb-0.5" aria-hidden="true">
+        <div className="w-full border-t border-dashed border-stone-300" />
+      </div>
+    );
+  }
   return (
     <div className="mt-4 h-20">
       <ResponsiveContainer width="100%" height="100%">
@@ -242,7 +250,7 @@ function Sparkline({ series }: { series?: Point[] }) {
           <YAxis yAxisId="v" hide domain={[0, (max: number) => Math.max(4, max)]} />
           <YAxis yAxisId="r" hide domain={[0, (max: number) => Math.max(1, max * 1.6)]} />
           <Bar yAxisId="r" dataKey="revenue" fill={c.revenue} radius={[2, 2, 0, 0]} maxBarSize={6} isAnimationActive={false} />
-          <Area yAxisId="v" type="monotone" dataKey="visitors" stroke={c.visitors} strokeWidth={1.75} fill={`url(#spark-${c.theme})`} isAnimationActive={false} />
+          <Area yAxisId="v" type="basis" dataKey="visitors" stroke={c.visitors} strokeWidth={1.75} strokeLinecap="round" fill={`url(#spark-${c.theme})`} isAnimationActive={false} />
         </ComposedChart>
       </ResponsiveContainer>
     </div>

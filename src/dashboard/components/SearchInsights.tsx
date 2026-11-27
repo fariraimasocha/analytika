@@ -135,7 +135,7 @@ export function SearchInsights() {
 
   if (!data && error && !loading) {
     return (
-      <div className="card mt-5 px-4 py-10 text-center text-sm text-stone-500">
+      <div className="card mt-6 px-4 py-10 text-center text-sm text-stone-500">
         Couldn't load Search & AI: {error}
         <button className="btn ml-3" onClick={() => setRetries((n) => n + 1)}>
           Try again
@@ -143,7 +143,7 @@ export function SearchInsights() {
       </div>
     );
   }
-  if (!data) return <div className={`mt-5 h-[480px] rounded-xl bg-stone-100 ${loading ? 'animate-pulse' : ''}`} />;
+  if (!data) return <div className={`mt-6 h-[480px] rounded-xl bg-stone-100 ${loading ? 'animate-pulse' : ''}`} />;
   const { ai, search } = data.totals;
   const g = data.granularity;
   const pageUrl = (path: string) => `https://${data.site.domain}${path}`;
@@ -158,7 +158,7 @@ export function SearchInsights() {
   const rate = (n: number, of: number) => (of ? `${((n / of) * 100).toFixed(n / of < 0.1 ? 1 : 0)}%` : '–');
 
   return (
-    <div className="mt-5 space-y-3">
+    <div className="mt-6 space-y-3">
       {Object.keys(q.filters).length > 0 && (
         <p className="text-sm text-stone-500">Filters don't apply here: these numbers cover every visitor in the dates you picked.</p>
       )}

@@ -111,7 +111,7 @@ function ProfileBody({ id, p }: { id: string; p: Profile }) {
           <span className="mt-2 inline-flex rounded-full bg-revenueSoft px-2 py-0.5 text-xs font-medium text-ink">Customer</span>
         )}
         {last && (
-          <ul className="mt-5 space-y-2.5 text-sm">
+          <ul className="mt-6 space-y-2.5 text-sm">
             <Fact icon={<Flag cc={last.country} size={16} />}>{[last.city, countryName(last.country)].filter(Boolean).join(', ')}</Fact>
             <Fact icon={<DeviceIcon name={last.device} size={16} />}>{last.device ?? 'Unknown device'}</Fact>
             <Fact icon={<OSIcon name={last.os} size={16} />}>{last.os ?? 'Unknown system'}</Fact>
@@ -128,7 +128,7 @@ function ProfileBody({ id, p }: { id: string; p: Profile }) {
 
       {/* What they did */}
       <section className="flex min-h-0 flex-col lg:overflow-hidden">
-        <div className="flex items-center justify-between gap-2 px-5 py-3">
+        <div className="flex items-center justify-between gap-2 px-6 py-3">
           <h3 className="text-sm font-semibold">Activity</h3>
           <div className="flex items-center gap-1">
             <button className="btn-ghost text-xs" onClick={() => setNewestFirst((v) => !v)}>
@@ -137,7 +137,7 @@ function ProfileBody({ id, p }: { id: string; p: Profile }) {
             <CopyButton text={`${name}\n\n${asText}`} label="Copy" />
           </div>
         </div>
-        <div className="min-h-0 flex-1 space-y-4 px-5 pb-8 lg:overflow-y-auto">
+        <div className="min-h-0 flex-1 space-y-4 px-6 pb-8 lg:overflow-y-auto">
           {days.map(([day, items]) => (
             <div key={day} className="overflow-hidden rounded-xl border border-stone-200 bg-surface">
               <div className="border-b border-stone-100 bg-stone-50 px-4 py-2 text-center text-[13px] font-medium">{dayTitle(day)}</div>
@@ -160,7 +160,7 @@ function ProfileBody({ id, p }: { id: string; p: Profile }) {
       </section>
 
       {/* What it added up to */}
-      <aside className="border-t border-stone-200 px-6 py-5 lg:overflow-y-auto lg:border-l lg:border-t-0">
+      <aside className="border-t border-stone-200 px-6 py-6 lg:overflow-y-auto lg:border-l lg:border-t-0">
         <div className="grid grid-cols-3 gap-2 text-center">
           <Stat value={String(pageviews)} label="pageviews" />
           <Stat value={money(spent, true)} label="spent" accent={spent > 0} />
@@ -170,12 +170,12 @@ function ProfileBody({ id, p }: { id: string; p: Profile }) {
           />
         </div>
 
-        <h3 className="mt-7 text-sm font-semibold">Last {WEEKS} weeks</h3>
+        <h3 className="mt-8 text-sm font-semibold">Last {WEEKS} weeks</h3>
         <Heatmap p={p} tz={tz} />
 
         {p.payments.length > 0 && (
           <>
-            <h3 className="mt-7 text-sm font-semibold">Payments</h3>
+            <h3 className="mt-8 text-sm font-semibold">Payments</h3>
             <ul className="mt-2 divide-y divide-stone-100 rounded-lg border border-stone-200 bg-surface text-sm">
               {p.payments.map((x) => (
                 <li key={x.id} className="flex items-center justify-between gap-3 px-3 py-2">

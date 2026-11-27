@@ -38,7 +38,7 @@ function SecretField({ value, configured, onChange, onSave }: { value: string; c
 }
 
 function Steps({ children }: { children: ReactNode }) {
-  return <ol className="space-y-5 text-sm">{children}</ol>;
+  return <ol className="space-y-6 text-sm">{children}</ol>;
 }
 
 function Step({ n, title, children }: { n: number; title: ReactNode; children?: ReactNode }) {
@@ -124,7 +124,7 @@ export function Settings({ siteId }: { siteId: string }) {
 
   return (
     <Modal open side bare onClose={close}>
-      <header className="flex items-center gap-3 border-b border-stone-200 bg-surface px-5 py-4">
+      <header className="flex items-center gap-3 border-b border-stone-200 bg-surface px-6 py-4">
         {site ? <Favicon domain={site.domain} size={26} /> : <span className="h-[26px] w-[26px] rounded bg-stone-100" />}
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-lg font-semibold leading-tight tracking-tight">{site ? `${site.name} settings` : 'Settings'}</h2>
@@ -153,7 +153,7 @@ export function Settings({ siteId }: { siteId: string }) {
         </nav>
 
         <div className="relative min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-[640px] px-5 py-7 sm:px-8">
+          <div className="mx-auto max-w-[640px] px-6 py-8 sm:px-8">
             {!site ? (
               <div className="space-y-3">
                 <div className="h-5 w-40 animate-pulse rounded bg-stone-200/70" />
@@ -477,7 +477,7 @@ function Revenue(props: RevenueProps) {
   ];
   return (
     <Section title="Payments" desc="Each payment is linked to the visitor who paid and to the source that brought them.">
-      <div className="mb-5 grid grid-cols-2 gap-2">
+      <div className="mb-6 grid grid-cols-2 gap-2">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -851,7 +851,7 @@ function PolarSetup({ site, reload }: RevenueProps) {
           </>
         }
       />
-      <div className="mt-5">
+      <div className="mt-6">
         <Steps>
           <Step n={1} title="Pass the visitor to your checkout, so each payment is credited to where the buyer came from. Checkout links need nothing: the script tags them.">
             <Code label="checkout.ts">{`const jar = await cookies(); // next/headers
@@ -875,7 +875,7 @@ function DodoSetup({ site, origin, form, set, save, reload }: RevenueProps) {
   return (
     <>
       <DodoApiConnect site={site} reload={reload} />
-      <div className="mt-5">
+      <div className="mt-6">
         <Steps>
           <Step n={1} title="Pass the visitor to your checkout, so each payment is credited to where the buyer came from. Payment links need nothing: the script tags them.">
             <Code label="checkout.ts">{`const jar = await cookies(); // next/headers
@@ -891,7 +891,7 @@ await dodo.checkoutSessions.create({
           </Step>
         </Steps>
       </div>
-      <details className="mt-5 text-sm" open={!!site.dodo_webhook_secret && !site.dodo_api_connected}>
+      <details className="mt-6 text-sm" open={!!site.dodo_webhook_secret && !site.dodo_api_connected}>
         <summary className="cursor-pointer font-medium text-stone-600">Or use a webhook instead (instant, no API key)</summary>
         <div className="mt-3">
           <Steps>
@@ -916,7 +916,7 @@ await dodo.checkoutSessions.create({
           </Steps>
         </div>
       </details>
-      <details className="mt-5 text-sm">
+      <details className="mt-6 text-sm">
         <summary className="cursor-pointer font-medium text-stone-600">Selling other products from the same Dodo account?</summary>
         <p className="mt-2 text-stone-500">List this site's product ids so only their payments count.</p>
         <div className="mt-2 flex gap-2">
@@ -961,7 +961,7 @@ function PendingDodoPayments({ site }: { site: Site }) {
   }, [site.id]);
   if (!rows.length) return null;
   return (
-    <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
+    <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
       <p className="font-medium text-amber-900">Payments waiting for a site</p>
       <p className="mt-1 text-amber-800">
         These came from a product none of your sites links to yet, so they aren't counted anywhere. They're placed automatically once a buyer
@@ -1089,7 +1089,7 @@ function ApiSetup({ site, origin, onKeyRotated }: RevenueProps) {
 
 function ProviderFooter({ note = 'No metadata? Payments are still matched by return page, email or timing.' }: { note?: string }) {
   return (
-    <p className="mt-5 border-t border-stone-100 pt-4 text-sm text-stone-500">
+    <p className="mt-6 border-t border-stone-100 pt-4 text-sm text-stone-500">
       {note}
     </p>
   );

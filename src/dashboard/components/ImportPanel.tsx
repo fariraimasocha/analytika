@@ -116,7 +116,7 @@ export function ImportPanel({ site }: { site: Site }) {
 
       {job && (
         <div
-          className={`mt-5 rounded-lg border px-4 py-4 ${
+          className={`mt-6 rounded-lg border px-4 py-4 ${
             job.status === 'error' ? 'border-red-200 bg-red-50' : job.status === 'done' ? 'border-emerald-200 bg-emerald-50' : 'border-stone-200 bg-surface'
           }`}
           aria-live="polite"
@@ -162,7 +162,7 @@ export function ImportPanel({ site }: { site: Site }) {
       )}
 
       {!running && (
-        <form onSubmit={start} className="mt-5 space-y-4">
+        <form onSubmit={start} className="mt-6 space-y-4">
           <div>
             <label className="label" htmlFor="df-key">
               DataFast API key

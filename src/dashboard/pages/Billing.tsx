@@ -9,7 +9,7 @@ import { priceLabel, usePlan } from '../lib/plan';
 function MonthlyOption({ price, lifetime }: { price: string; lifetime: string }) {
   const months = Math.ceil(Number(lifetime.replace(/[^\d.]/g, '')) / Number(price.replace(/[^\d.]/g, '')));
   return (
-    <div className="mt-6 border-t border-stone-100 pt-5">
+    <div className="mt-6 border-t border-stone-100 pt-6">
       <div className="flex items-baseline justify-between">
         <span className="font-medium">Or pay monthly</span>
         <span>

@@ -107,7 +107,7 @@ function Details({ onAdded, onCancel }: { onAdded: (s: Site) => void; onCancel: 
 
       {error && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
 
-      <div className="mt-7 flex justify-end gap-2">
+      <div className="mt-8 flex justify-end gap-2">
         <button type="button" className="btn-ghost" onClick={onCancel}>
           Cancel
         </button>
@@ -147,7 +147,7 @@ function Install({ site, onClose }: { site: Site; onClose: () => void }) {
         browser aren't counted.
       </p>
 
-      <div className="mt-5">
+      <div className="mt-6">
         <CodeBlock label="HTML">{`<script defer data-website-id="${site.id}" src="${origin}/js/script.js"></script>`}</CodeBlock>
       </div>
 
@@ -175,7 +175,7 @@ function Install({ site, onClose }: { site: Site; onClose: () => void }) {
         with your DataFast API key. It runs in the background.
       </p>
 
-      <div className="mt-7 flex flex-wrap items-center justify-between gap-2">
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-2">
         <button className="btn-ghost -ml-2" onClick={() => go(`/site/${site.id}/settings`)}>
           Payments and goals
         </button>

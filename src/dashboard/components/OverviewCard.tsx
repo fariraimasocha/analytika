@@ -60,7 +60,7 @@ export function OverviewCard({ data }: { data: Overview | null; onLive?: () => v
           return (
             <Tag
               key={k.key}
-              className={`bg-surface px-4 py-3.5 text-left sm:px-5 ${toggle ? 'transition-colors hover:bg-stone-50' : ''}`}
+              className={`bg-surface px-4 py-3.5 text-left sm:px-6 ${toggle ? 'transition-colors hover:bg-stone-50' : ''}`}
               {...(toggle
                 ? {
                     onClick: () => setHidden((h) => ({ ...h, [k.metric!]: !h[k.metric!] })),
@@ -92,7 +92,7 @@ export function OverviewCard({ data }: { data: Overview | null; onLive?: () => v
         {!data && <div className="col-span-full h-[106px] animate-pulse bg-surface" />}
       </div>
 
-      <div className="h-[320px] px-1 pb-2 pt-5 sm:px-3">
+      <div className="h-[320px] px-1 pb-2 pt-6 sm:px-3">
         {data && (
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={data.series} margin={{ top: 5, right: 4, left: 0, bottom: 0 }}>

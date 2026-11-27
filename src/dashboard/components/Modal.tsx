@@ -77,7 +77,7 @@ export function Modal({
         ) : (
           <>
             {title && (
-              <div className="flex items-center justify-between gap-3 px-5 pb-1 pt-4">
+              <div className="flex items-center justify-between gap-3 px-6 pb-1 pt-4">
                 <h2 id={titleId} className="text-[17px] font-semibold tracking-tight">
                   {title}
                 </h2>
@@ -86,7 +86,7 @@ export function Modal({
                 </button>
               </div>
             )}
-            <div className="px-5 pb-5 pt-3">{children}</div>
+            <div className="px-6 pb-6 pt-3">{children}</div>
           </>
         )}
       </div>

@@ -161,7 +161,7 @@ export function Dashboard({ siteId, readOnly = false, view = 'overview' }: { sit
               </div>
             )}
 
-            <div className="oa-rise mt-5">
+            <div className="oa-rise mt-6">
               <OverviewCard data={overview} />
             </div>
 

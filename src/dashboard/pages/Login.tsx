@@ -41,11 +41,11 @@ export function Login({ onLogin, hosted = false }: { onLogin: () => void; hosted
           <span className="text-ink">
             <Mark size={36} />
           </span>
-          <h1 className="mt-5 text-2xl font-semibold tracking-tight">Sign in</h1>
+          <h1 className="mt-6 text-2xl font-semibold tracking-tight">Sign in</h1>
           <p className="mt-1 text-sm text-stone-500">{hosted ? `Your websites, all in ${BRAND}.` : `${BRAND} owner sign-in.`}</p>
-          {hosted ? <a className="btn mt-7 w-full py-3" href={googleUrl}>Continue with Google</a> : <>
+          {hosted ? <a className="btn mt-8 w-full py-3" href={googleUrl}>Continue with Google</a> : <>
 
-          <label className="label mt-7" htmlFor="pw">
+          <label className="label mt-8" htmlFor="pw">
             Password
           </label>
           <div className="relative">
@@ -76,7 +76,7 @@ export function Login({ onLogin, hosted = false }: { onLogin: () => void; hosted
             </p>
           )}
 
-          <button className="btn-dark mt-5 w-full py-2" disabled={busy || !password}>
+          <button className="btn-dark mt-6 w-full py-2" disabled={busy || !password}>
             {busy ? 'Checking…' : 'Sign in'}
           </button>
           </>}

@@ -80,10 +80,10 @@ export function ConnectAI({ open, onClose }: { open: boolean; onClose: () => voi
         account, and can't change or delete anything.
       </p>
 
-      <label className="label mt-5">MCP server URL</label>
+      <label className="label mt-6">MCP server URL</label>
       <CopyField value={url} />
 
-      <div className="tabs mt-5 flex-wrap">
+      <div className="tabs mt-6 flex-wrap">
         {CLIENTS.map((c) => (
           <button key={c} className={`tab ${client === c ? 'tab-active' : ''}`} onClick={() => setClient(c)}>
             {c}
@@ -153,7 +153,7 @@ export function ConnectAI({ open, onClose }: { open: boolean; onClose: () => voi
         )}
       </div>
 
-      <div className="mt-5 rounded-xl bg-stone-50 p-4 text-sm">
+      <div className="mt-6 rounded-xl bg-stone-50 p-4 text-sm">
         <div className="font-medium">Try asking</div>
         <ul className="mt-1.5 space-y-1 text-stone-600">
           {EXAMPLES.map((q) => (
@@ -162,7 +162,7 @@ export function ConnectAI({ open, onClose }: { open: boolean; onClose: () => voi
         </ul>
       </div>
 
-      <div className="mt-6 border-t border-stone-100 pt-5">
+      <div className="mt-6 border-t border-stone-100 pt-6">
         <div className="font-semibold">Personal tokens</div>
         <p className="mt-1 text-sm text-stone-500">For tools that don't sign in with a browser. Treat a token like a password: it can read all your analytics.</p>
         <form onSubmit={createToken} className="mt-3 flex gap-2">
