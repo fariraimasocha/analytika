@@ -33,7 +33,8 @@ export function initTheme() {
 let themeTransition: ViewTransition | undefined;
 let transitionCleanup: ReturnType<typeof setTimeout> | undefined;
 
-export function setTheme(theme: Theme) {
+/** `from` is where the click happened: the new theme grows out of it as a circle. */
+export function setTheme(theme: Theme, from?: { x: number; y: number }) {
   try {
     localStorage.setItem(KEY, theme);
   } catch {}
@@ -46,6 +47,16 @@ export function setTheme(theme: Theme) {
   if (typeof document.startViewTransition === 'function') {
     themeTransition = document.startViewTransition(() => flushSync(() => apply(theme)));
     void themeTransition.finished.catch(() => {});
+    const { x, y } = from ?? { x: window.innerWidth / 2, y: 0 };
+    const r = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    themeTransition.ready
+      .then(() =>
+        document.documentElement.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+          { duration: 480, easing: 'cubic-bezier(.4,0,.2,1)', pseudoElement: '::view-transition-new(root)' },
+        ),
+      )
+      .catch(() => {});
   } else {
     // Older browsers blend theme colours only while the switch is happening.
     clearTimeout(transitionCleanup);

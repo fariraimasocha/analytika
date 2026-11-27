@@ -289,6 +289,11 @@ that go through a day or more after they start, like UPI AutoPay renewals (India
 debit) or retried card renewals, are picked up too: each 10-minute sync looks back 7 days for payments that have
 since succeeded.
 
+**Your whole payment history, not only what comes after you connect.** Connect Dodo, Stripe or Polar with an API key
+and the last 90 days come in at once; older payments then import a few months on each 10-minute sync until the
+provider has nothing older (Settings → Payments shows how far back it has got). If you imported DataFast history,
+payments are only imported from the day after it ends, so that revenue isn't counted twice.
+
 ### Dodo Payments
 
 1. In Dodo → Developer → Webhooks, add `https://YOUR-HOST/api/webhooks/dodo/SITE_ID` and subscribe to
@@ -311,6 +316,10 @@ Using Dodo **payment links**? The script adds `metadata_ml_visitor_id` / `metada
    metadata doesn't come through.
 
 ### Stripe
+
+Recommended: in Stripe → Developers → API keys, create a **restricted key** with Read access to Checkout Sessions,
+Invoices, Charges and Refunds, and paste it under Payments → Stripe. Every past payment is imported and new ones are
+pulled every 10 minutes. Add the webhook below too if you want payments to show up the second they happen.
 
 1. In Stripe → Developers → Webhooks, add `https://YOUR-HOST/api/webhooks/stripe/SITE_ID` and subscribe to
    `checkout.session.completed`, `invoice.paid` and `charge.refunded`. Paste the signing secret (`whsec_…`) into the

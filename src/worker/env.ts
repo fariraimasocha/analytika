@@ -9,6 +9,7 @@ export interface Env {
   DODO_API_BASE?: string;
   /** Local testing only: send Polar API calls to a stand-in server instead of api.polar.sh. */
   POLAR_API_BASE?: string;
+  STRIPE_API_BASE?: string;
   /** Per-IP rate limiters (wrangler.jsonc `ratelimits`). Optional so tests and older configs still run. */
   EVENT_LIMIT?: RateLimit;
   API_LIMIT?: RateLimit;
@@ -74,6 +75,16 @@ export interface Site {
   polar_sync_from?: number | null;
   polar_synced_at?: number | null;
   polar_sync_error?: string | null;
+  /** History import (history.ts): older payments still to import up to this time. NULL = not started, 0 = done. */
+  dodo_history_before?: number | null;
+  polar_history_before?: number | null;
+  /** Stripe API sync (stripe.ts). The key is stored encrypted and never returned to a browser. */
+  stripe_api_key?: string | null;
+  stripe_api_mode?: string | null;
+  stripe_account_name?: string | null;
+  stripe_synced_at?: number | null;
+  stripe_sync_error?: string | null;
+  stripe_history_before?: number | null;
 }
 
 /** A site plus its owner's plan, used to stop recording when a hosted plan lapses. */

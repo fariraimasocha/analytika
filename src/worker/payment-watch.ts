@@ -13,6 +13,7 @@ import type { Context } from 'hono';
 import { siteAccessSql } from './auth';
 import { syncDodo } from './dodo';
 import { syncPolar } from './polar';
+import { syncStripe } from './stripe';
 import type { AppEnv, Site } from './env';
 
 const SYNC_GAP_MS = 15_000;
@@ -49,7 +50,8 @@ export async function checkPayments(c: Context<AppEnv>) {
   const due = sites.filter((s) => s.dodo_api_key && s.dodo_brand_id && (!s.dodo_synced_at || s.dodo_synced_at < checkedAt - SYNC_GAP_MS));
   // A failed sync is already recorded on the site (Settings shows it); the check still answers.
   const duePolar = sites.filter((s) => s.polar_api_key && (!s.polar_synced_at || s.polar_synced_at < checkedAt - SYNC_GAP_MS));
-  await Promise.allSettled([...due.map((s) => syncDodo(c.env, s)), ...duePolar.map((s) => syncPolar(c.env, s))]);
+  const dueStripe = sites.filter((s) => s.stripe_api_key && (!s.stripe_synced_at || s.stripe_synced_at < checkedAt - SYNC_GAP_MS));
+  await Promise.allSettled([...due.map((s) => syncDodo(c.env, s)), ...duePolar.map((s) => syncPolar(c.env, s)), ...dueStripe.map((s) => syncStripe(c.env, s))]);
 
   const ids = sites.map((s) => s.id);
   const marks = ids.map(() => '?').join(', ');
@@ -59,7 +61,7 @@ export async function checkPayments(c: Context<AppEnv>) {
     .first<{ seq: number }>();
   const seq = latest?.seq ?? 0;
   // First call: just learn where "now" is, so payments from before the switch was turned on don't celebrate.
-  if (cursor === null || cursor >= seq) return c.json({ cursor: Math.max(seq, cursor ?? 0), payments: [], checked_at: checkedAt, synced: due.length + duePolar.length });
+  if (cursor === null || cursor >= seq) return c.json({ cursor: Math.max(seq, cursor ?? 0), payments: [], checked_at: checkedAt, synced: due.length + duePolar.length + dueStripe.length });
 
   const rows = await c.env.DB.prepare(
     `SELECT p.id, p.site_id, p.ts, p.amount, p.currency, p.original_amount, p.original_currency, p.renewal, p.name, p.email, p.visitor_id,
@@ -70,5 +72,5 @@ export async function checkPayments(c: Context<AppEnv>) {
   )
     .bind(...ids, cursor, seq)
     .all<NewPayment>();
-  return c.json({ cursor: seq, payments: rows.results.reverse(), checked_at: checkedAt, synced: due.length + duePolar.length });
+  return c.json({ cursor: seq, payments: rows.results.reverse(), checked_at: checkedAt, synced: due.length + duePolar.length + dueStripe.length });
 }

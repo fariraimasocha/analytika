@@ -12,6 +12,7 @@ import type { Env, Site } from './env';
 import { forgetSite } from './env';
 import { refundInSiteCurrency } from './fx';
 import { decryptSecret } from './lib/crypto';
+import { stepHistory } from './history';
 import { recordPayment, type PaymentInput } from './payments';
 
 const HOSTS = { live: 'https://api.polar.sh', sandbox: 'https://sandbox-api.polar.sh' } as const;
@@ -137,12 +138,13 @@ interface Pull {
   started: number;
 }
 
-async function pullOrders({ env, site, key, mode, started }: Pull, after: string, strict: boolean) {
+async function pullOrders({ env, site, key, mode, started }: Pull, after: string, strict: boolean, before?: string) {
   let recorded = 0;
   for (let page = 1; page <= MAX_PAGES; page++) {
     const r = await polar(env, key, mode, '/v1/orders/', {
       status: ['paid', 'partially_refunded', 'refunded'],
       created_after: after,
+      created_before: before,
       sorting: 'created_at',
       limit: PAGE,
       page,
@@ -167,6 +169,23 @@ async function pullOrders({ env, site, key, mode, started }: Pull, after: string
   return recorded;
 }
 
+/** Succeeded refunds created since `since`, of orders this site recorded. Polar can't filter refunds by date: read newest first and stop there. */
+async function pullRefunds({ env, site, key, mode, started }: Pull, since: number) {
+  let refunds = 0;
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const r = await polar(env, key, mode, '/v1/refunds/', { succeeded: true, sorting: '-created_at', limit: PAGE, page });
+    const items = (r?.items ?? []) as Record<string, any>[];
+    for (const data of items) {
+      const ts = Date.parse(data.created_at ?? '') || started;
+      if (ts < since) return refunds;
+      const exists = await env.DB.prepare('SELECT 1 FROM payments WHERE id = ? AND site_id = ?').bind(String(data.id), site.id).first();
+      if (!exists && (await recordPolarRefund(env.DB, site, data, ts))) refunds++;
+    }
+    if (items.length < PAGE) break;
+  }
+  return refunds;
+}
+
 /** Pull new orders and refunds for this site. Records progress or the error on the site row. */
 export async function syncPolar(env: Env, site: Site, { late = false }: { late?: boolean } = {}): Promise<{ payments: number; refunds: number }> {
   const started = Date.now();
@@ -188,18 +207,18 @@ export async function syncPolar(env: Env, site: Site, { late = false }: { late?:
     const lateFrom = Math.max(from, started - LATE_MS);
     if (late && lateFrom < recent) payments += await pullOrders(pull, new Date(lateFrom).toISOString(), false);
 
-    // Refunds can't be filtered by date: read newest first and stop at the ones from before this run's window.
-    let refunds = 0;
-    pages: for (let page = 1; page <= MAX_PAGES; page++) {
-      const r = await polar(env, key, mode, '/v1/refunds/', { succeeded: true, sorting: '-created_at', limit: PAGE, page });
-      const items = (r?.items ?? []) as Record<string, any>[];
-      for (const data of items) {
-        const ts = Date.parse(data.created_at ?? '') || started;
-        if (ts < recent) break pages;
-        const exists = await env.DB.prepare('SELECT 1 FROM payments WHERE id = ? AND site_id = ?').bind(String(data.id), site.id).first();
-        if (!exists && (await recordPolarRefund(env.DB, site, data, ts))) refunds++;
-      }
-      if (items.length < PAGE) break;
+    let refunds = await pullRefunds(pull, recent);
+    // Older history, a few months a run (not on the Live payments check).
+    if (late) {
+      const history = await stepHistory(env, site, 'polar', from || started, {
+        pull: (a, b) => pullOrders(pull, new Date(a).toISOString(), false, new Date(b).toISOString()),
+        anyBefore: async (t) => {
+          const r = await polar(env, key, mode, '/v1/orders/', { status: ['paid', 'partially_refunded', 'refunded'], created_before: new Date(t).toISOString(), limit: 1 });
+          return (r?.items ?? []).length > 0;
+        },
+        refundsSince: async (floor) => (refunds += await pullRefunds(pull, floor)),
+      });
+      payments += history.imported;
     }
 
     await setStatus(null, true);

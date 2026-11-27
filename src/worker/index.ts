@@ -11,6 +11,7 @@ import { insights } from './insights';
 import { siteCheck } from './site-check';
 import { defaultSyncFrom, DodoError, listBrands, modeOfKey, storedKey, syncAllDodo, syncDodo } from './dodo';
 import { checkToken, PolarError, syncAllPolar, syncPolar } from './polar';
+import { checkStripeKey, StripeError, syncAllStripe, syncStripe } from './stripe';
 import { mcpOther, mcpPost } from './mcp';
 import { authorizePage, authorizeSubmit, authServerMetadata, protectedResourceMetadata, registerClient, revoke, token } from './oauth';
 import { createPersonalToken, listTokens, revokeGrant } from './tokens';
@@ -320,13 +321,14 @@ function validTimezone(tz: string) {
 }
 
 const mask = (secret: string | null | undefined) => (secret ? '••••••••' : null);
-/** A site as the owner's browser sees it: secrets masked, the stored Dodo and Polar keys left out entirely. */
-const publicSite = ({ dodo_api_key, polar_api_key, ...s }: Site) => ({
+/** A site as the owner's browser sees it: secrets masked, the stored Dodo, Polar and Stripe keys left out entirely. */
+const publicSite = ({ dodo_api_key, polar_api_key, stripe_api_key, ...s }: Site) => ({
   ...s,
   dodo_webhook_secret: mask(s.dodo_webhook_secret),
   stripe_webhook_secret: mask(s.stripe_webhook_secret),
   dodo_api_connected: !!dodo_api_key,
   polar_api_connected: !!polar_api_key,
+  stripe_api_connected: !!stripe_api_key,
 });
 
 app.get('/api/sites', async (c) => {
@@ -463,7 +465,7 @@ app.post('/api/sites/:id/dodo/connect', async (c) => {
   // One brand: nothing to choose. Several: the owner picks; no brand is assumed.
   const only = brands.length === 1 ? brands[0] : null;
   await c.env.DB.prepare(
-    `UPDATE sites SET dodo_api_key = ?, dodo_api_mode = ?, dodo_brand_id = ?, dodo_brand_name = ?, dodo_synced_at = NULL, dodo_sync_error = NULL,
+    `UPDATE sites SET dodo_api_key = ?, dodo_api_mode = ?, dodo_brand_id = ?, dodo_brand_name = ?, dodo_synced_at = NULL, dodo_sync_error = NULL, dodo_history_before = NULL,
        dodo_sync_from = COALESCE(dodo_sync_from, ?) WHERE id = ?`,
   )
     .bind(await encryptSecret(c.env.SESSION_SECRET, key), mode, only?.brand_id ?? null, only ? (only.name ?? only.statement_descriptor) : null, await defaultSyncFrom(c.env, site), site.id)
@@ -503,7 +505,7 @@ app.post('/api/sites/:id/dodo/brand', async (c) => {
   forgetSite(site.id);
   const fresh = await c.env.DB.prepare('SELECT * FROM sites WHERE id = ?').bind(site.id).first<Site>();
   try {
-    return c.json({ ok: true, ...(await syncDodo(c.env, fresh!)) });
+    return c.json({ ok: true, ...(await syncDodo(c.env, fresh!, { late: true })) });
   } catch (e) {
     return c.json({ ok: true, syncError: (e as Error).message });
   }
@@ -546,7 +548,7 @@ app.post('/api/sites/:id/polar/connect', async (c) => {
     return polarError(c, e);
   }
   await c.env.DB.prepare(
-    `UPDATE sites SET polar_api_key = ?, polar_api_mode = ?, polar_org_name = ?, polar_synced_at = NULL, polar_sync_error = NULL,
+    `UPDATE sites SET polar_api_key = ?, polar_api_mode = ?, polar_org_name = ?, polar_synced_at = NULL, polar_sync_error = NULL, polar_history_before = NULL,
        polar_sync_from = COALESCE(polar_sync_from, ?) WHERE id = ?`,
   )
     .bind(await encryptSecret(c.env.SESSION_SECRET, key), checked.mode, checked.orgName, await defaultSyncFrom(c.env, site), site.id)
@@ -572,6 +574,56 @@ app.post('/api/sites/:id/polar/sync', async (c) => {
 app.delete('/api/sites/:id/polar', async (c) => {
   await c.env.DB.prepare(
     'UPDATE sites SET polar_api_key = NULL, polar_api_mode = NULL, polar_org_name = NULL, polar_synced_at = NULL, polar_sync_error = NULL WHERE id = ?',
+  )
+    .bind(c.get('site').id)
+    .run();
+  forgetSite(c.get('site').id);
+  return c.json({ ok: true });
+});
+
+// ---------- Stripe through its API (stripe.ts): connect a key, sync, import history
+
+const stripeError = (c: Context<AppEnv>, e: unknown) =>
+  c.json({ error: (e as Error).message }, e instanceof StripeError && e.status >= 400 && e.status < 500 ? 400 : 502);
+
+/** Check a pasted key against Stripe, keep it encrypted, then pull payments straight away. */
+app.post('/api/sites/:id/stripe/connect', async (c) => {
+  const site = c.get('site');
+  const { apiKey } = await c.req.json<{ apiKey?: string }>().catch(() => ({ apiKey: undefined }));
+  const key = typeof apiKey === 'string' ? apiKey.trim() : '';
+  if (!key || key.length > 500 || /\s/.test(key)) return c.json({ error: 'Paste a restricted key from Stripe (Developers → API keys).' }, 400);
+  let checked;
+  try {
+    checked = await checkStripeKey(c.env, key);
+  } catch (e) {
+    return stripeError(c, e);
+  }
+  await c.env.DB.prepare(
+    'UPDATE sites SET stripe_api_key = ?, stripe_api_mode = ?, stripe_account_name = ?, stripe_synced_at = NULL, stripe_sync_error = NULL, stripe_history_before = NULL WHERE id = ?',
+  )
+    .bind(await encryptSecret(c.env.SESSION_SECRET, key), checked.mode, checked.accountName, site.id)
+    .run();
+  forgetSite(site.id);
+  const fresh = await c.env.DB.prepare('SELECT * FROM sites WHERE id = ?').bind(site.id).first<Site>();
+  try {
+    return c.json({ ok: true, mode: checked.mode, ...(await syncStripe(c.env, fresh!, { late: true })) });
+  } catch (e) {
+    return c.json({ ok: true, mode: checked.mode, syncError: (e as Error).message });
+  }
+});
+
+app.post('/api/sites/:id/stripe/sync', async (c) => {
+  try {
+    return c.json(await syncStripe(c.env, c.get('site'), { late: true }));
+  } catch (e) {
+    return stripeError(c, e);
+  }
+});
+
+/** Forget the key. Payments already pulled stay. */
+app.delete('/api/sites/:id/stripe', async (c) => {
+  await c.env.DB.prepare(
+    'UPDATE sites SET stripe_api_key = NULL, stripe_api_mode = NULL, stripe_account_name = NULL, stripe_synced_at = NULL, stripe_sync_error = NULL, stripe_history_before = NULL WHERE id = ?',
   )
     .bind(c.get('site').id)
     .run();
@@ -804,7 +856,7 @@ export default {
   async scheduled(controller: ScheduledController, env: AppEnv['Bindings'], ctx: ExecutionContext) {
     ctx.waitUntil(runPendingImports(env).catch(() => {}));
     if (new Date(controller.scheduledTime).getUTCMinutes() % 10 === 0) {
-      ctx.waitUntil(Promise.allSettled([syncAllDodo(env), syncAllPolar(env)]).then(() => convertStoredPayments(env.DB)).catch(() => {}));
+      ctx.waitUntil(Promise.allSettled([syncAllDodo(env), syncAllPolar(env), syncAllStripe(env)]).then(() => convertStoredPayments(env.DB)).catch(() => {}));
       ctx.waitUntil(env.DB.prepare('DELETE FROM crawls WHERE ts < ?').bind(Date.now() - CRAWL_RETENTION_MS).run());
     }
   },

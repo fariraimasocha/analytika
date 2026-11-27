@@ -204,12 +204,9 @@ body {
 @media(max-width:700px){.landing-nav,.landing-preview,.landing-features,.landing-setup,.landing-footer{width:calc(100% - 32px)}.landing-nav{height:72px}.landing-nav nav{gap:12px}.landing-nav-detail,.landing-github span{display:none}.landing-hero{padding:54px 20px 45px}.landing-hero>p{font-size:15px}.landing-promises{gap:10px;font-size:9px}.landing-actions{gap:18px}.landing-primary{padding:13px 15px;font-size:12px}.landing-demo-link{font-size:12px}.landing-preview-caption{font-size:9px}.landing-preview-caption>span:first-child{max-width:46%}.landing-features{padding-block:65px 48px;grid-template-columns:1fr;gap:32px}.landing-setup{padding-block:45px;grid-template-columns:1fr;gap:26px}.landing-code pre{font-size:10px}.landing-footer{flex-wrap:wrap;gap:16px}.landing-footer p{display:none}.landing-footer>span{width:100%}.landing-final{padding-block:50px}}
 @media(max-width:380px){.landing-actions{flex-direction:column;gap:16px}.landing-promises{flex-wrap:wrap}.landing-nav nav{gap:8px}.landing-preview-caption{gap:10px}}
 
-/* Crossfade the complete theme so text, charts, panels and screenshots change together. */
-:root{--theme-duration:220ms;--theme-easing:cubic-bezier(.2,0,0,1)}
-::view-transition-old(root){animation:theme-fade-out var(--theme-duration) var(--theme-easing) both;mix-blend-mode:normal}
-::view-transition-new(root){animation:theme-fade-in var(--theme-duration) var(--theme-easing) both;mix-blend-mode:normal}
-@keyframes theme-fade-out{to{opacity:0}}
-@keyframes theme-fade-in{from{opacity:0}}
+/* Theme switch: the new theme grows as a circle from the toggle (lib/theme.ts); the old one stays put underneath. */
+:root{--theme-easing:cubic-bezier(.2,0,0,1)}
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
 .theme-switching,.theme-switching *{transition:background-color 180ms var(--theme-easing),color 180ms var(--theme-easing),border-color 180ms var(--theme-easing)!important}
 .theme-switching .landing-dashboard-screenshot img{transition:opacity 180ms var(--theme-easing)!important}
 @media(prefers-reduced-motion:reduce){

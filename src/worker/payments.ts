@@ -508,6 +508,92 @@ export async function stripePaymentIsElsewhere(
   return false;
 }
 
+/**
+ * Stripe objects as payments: the webhook and the API sync (stripe.ts) both use these, so a payment that arrives
+ * both ways is one row. Each returns null when the object isn't this site's payment.
+ */
+const stripeSubscription = (o: Record<string, any>) => str(o.subscription) ?? str(o.parent?.subscription_details?.subscription);
+
+/** A paid Checkout Session: one-time payments and a subscription's first payment. */
+export async function stripeSessionPayment(db: D1Database, site: Site, o: Record<string, any>): Promise<PaymentInput | null> {
+  if (o.payment_status !== 'paid') return null;
+  // Payment links can't carry metadata, so the script puts the visitor in client_reference_id: ml_<vid>__<sid>.
+  const ref = /^ml_([\w-]+?)__([\w-]+)$/.exec(o.client_reference_id ?? '');
+  const visitorId = pickMeta(o.metadata, ['ml_visitor_id', 'visitor_id']) ?? ref?.[1];
+  if (await stripePaymentIsElsewhere(db, site, { taggedSite: pickMeta(o.metadata, ['ml_site_id']), visitorId, customerId: str(o.customer) })) return null;
+  return {
+    // A subscription's first invoice also arrives as invoice.paid; the same id makes them one payment.
+    id: (o.mode === 'subscription' ? str(o.invoice) : str(o.payment_intent)) ?? String(o.id),
+    provider: 'stripe',
+    ts: (Number(o.created) || Date.now() / 1000) * 1000,
+    amount: Number(o.amount_total) || 0,
+    kind: 'payment',
+    currency: String(o.currency ?? site.currency),
+    visitorId,
+    sessionId: pickMeta(o.metadata, ['ml_session_id', 'session_id']) ?? ref?.[2],
+    customerId: str(o.customer),
+    email: str(o.customer_details?.email)?.toLowerCase() ?? null,
+    name: str(o.customer_details?.name),
+    subscriptionId: stripeSubscription(o),
+    checkoutId: str(o.id),
+  };
+}
+
+/** A paid subscription invoice (first payment and renewals). One-time Checkout payments are counted from the session. */
+export async function stripeInvoicePayment(db: D1Database, site: Site, o: Record<string, any>): Promise<PaymentInput | null> {
+  if (!String(o.billing_reason).startsWith('subscription') || !(Number(o.amount_paid) > 0)) return null;
+  const meta = { ...(o.parent?.subscription_details?.metadata as object), ...(o.subscription_details?.metadata as object), ...(o.metadata as object) };
+  if (await stripePaymentIsElsewhere(db, site, { taggedSite: pickMeta(meta, ['ml_site_id']), customerId: str(o.customer) })) return null;
+  return {
+    id: String(o.id),
+    provider: 'stripe',
+    ts: (Number(o.status_transitions?.paid_at) || Number(o.created) || Date.now() / 1000) * 1000,
+    amount: Number(o.amount_paid),
+    kind: 'payment',
+    currency: String(o.currency ?? site.currency),
+    customerId: str(o.customer),
+    email: str(o.customer_email)?.toLowerCase() ?? null,
+    name: str(o.customer_name),
+    subscriptionId: stripeSubscription(o),
+    renewal: o.billing_reason === 'subscription_cycle',
+  };
+}
+
+/** A refunded Charge. `amount_refunded` is the running total, so a second partial refund replaces the row. False when the payment isn't this site's. */
+export async function recordStripeRefund(db: D1Database, site: Site, o: Record<string, any>, refundedAt: number): Promise<boolean> {
+  if (!(Number(o.amount_refunded) > 0)) return false;
+  const original =
+    (await db.prepare('SELECT * FROM payments WHERE site_id = ? AND id IN (?, ?)').bind(site.id, str(o.payment_intent) ?? '', str(o.invoice) ?? '').first<OriginalPayment>()) ??
+    // Newer API versions don't link a charge to its invoice; fall back to the customer's latest payment before the charge.
+    (await db
+      .prepare("SELECT * FROM payments WHERE site_id = ? AND customer_id = ? AND kind = 'payment' AND ts <= ? ORDER BY ts DESC LIMIT 1")
+      .bind(site.id, str(o.customer) ?? '', (Number(o.created) || refundedAt / 1000) * 1000 + 60_000)
+      .first<OriginalPayment>());
+  if (!original) return false;
+  const money = await refundInSiteCurrency(db, site.currency, { amount: Number(o.amount_refunded) || 0, currency: String(o.currency ?? site.currency), ts: refundedAt }, original);
+  await db
+    .prepare(
+      `INSERT OR REPLACE INTO payments (id, site_id, provider, ts, amount, kind, currency, visitor_id, session_id, customer_id, email, name, original_amount, original_currency)
+       VALUES (?, ?, 'stripe', ?, ?, 'refund', ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(
+      `${o.id}:refund`,
+      site.id,
+      refundedAt,
+      -Math.abs(money.amount),
+      money.currency,
+      original.visitor_id,
+      original.session_id,
+      str(o.customer),
+      str(o.billing_details?.email)?.toLowerCase() ?? null,
+      str(o.billing_details?.name),
+      money.original_amount === null ? null : -Math.abs(money.original_amount),
+      money.original_currency,
+    )
+    .run();
+  return true;
+}
+
 /** Stripe webhook: POST /api/webhooks/stripe/:siteId */
 export async function handleStripeWebhook(c: Context<AppEnv>) {
   const site = await getSite(c.env.DB, c.req.param('siteId')!);
@@ -521,96 +607,18 @@ export async function handleStripeWebhook(c: Context<AppEnv>) {
 
   const event = JSON.parse(body) as { type: string; data: { object: Record<string, any> } };
   const o = event.data?.object ?? {};
-  const ts = (Number(o.created) || Date.now() / 1000) * 1000;
-  // Older API versions put these on the object, newer ones under `parent`.
-  const subscriptionId = str(o.subscription) ?? str(o.parent?.subscription_details?.subscription);
-
   if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
     if (o.payment_status !== 'paid') return c.json({ ok: true, ignored: 'not paid yet' });
-    // Payment links can't carry metadata, so the script puts the visitor in client_reference_id: ml_<vid>__<sid>.
-    const ref = /^ml_([\w-]+?)__([\w-]+)$/.exec(o.client_reference_id ?? '');
-    const visitorId = pickMeta(o.metadata, ['ml_visitor_id', 'visitor_id']) ?? ref?.[1];
-    const elsewhere = await stripePaymentIsElsewhere(c.env.DB, site, {
-      taggedSite: pickMeta(o.metadata, ['ml_site_id']),
-      visitorId,
-      customerId: str(o.customer),
-    });
-    if (elsewhere) return c.json({ ok: true, ignored: 'not this site\'s payment' });
-    await recordPayment(c.env.DB, site, {
-      // A subscription's first invoice also arrives as invoice.paid; the same id makes them one payment.
-      id: (o.mode === 'subscription' ? str(o.invoice) : str(o.payment_intent)) ?? String(o.id),
-      provider: 'stripe',
-      ts,
-      amount: Number(o.amount_total) || 0,
-      kind: 'payment',
-      currency: String(o.currency ?? site.currency),
-      visitorId,
-      sessionId: pickMeta(o.metadata, ['ml_session_id', 'session_id']) ?? ref?.[2],
-      customerId: str(o.customer),
-      email: str(o.customer_details?.email)?.toLowerCase() ?? null,
-      name: str(o.customer_details?.name),
-      subscriptionId,
-      checkoutId: str(o.id),
-    });
+    const p = await stripeSessionPayment(c.env.DB, site, o);
+    if (!p) return c.json({ ok: true, ignored: "not this site's payment" });
+    await recordPayment(c.env.DB, site, p);
   } else if (event.type === 'invoice.paid') {
-    // One-time Checkout payments are counted above; here only subscription invoices (first payment and renewals).
-    if (!String(o.billing_reason).startsWith('subscription') || !(Number(o.amount_paid) > 0)) {
-      return c.json({ ok: true, ignored: 'not a subscription payment' });
-    }
-    const meta = { ...(o.parent?.subscription_details?.metadata as object), ...(o.subscription_details?.metadata as object), ...(o.metadata as object) };
-    if (await stripePaymentIsElsewhere(c.env.DB, site, { taggedSite: pickMeta(meta, ['ml_site_id']), customerId: str(o.customer) })) {
-      return c.json({ ok: true, ignored: 'not this site\'s payment' });
-    }
-    await recordPayment(c.env.DB, site, {
-      id: String(o.id),
-      provider: 'stripe',
-      ts,
-      amount: Number(o.amount_paid),
-      kind: 'payment',
-      currency: String(o.currency ?? site.currency),
-      customerId: str(o.customer),
-      email: str(o.customer_email)?.toLowerCase() ?? null,
-      name: str(o.customer_name),
-      subscriptionId,
-      renewal: o.billing_reason === 'subscription_cycle',
-    });
+    if (!String(o.billing_reason).startsWith('subscription') || !(Number(o.amount_paid) > 0)) return c.json({ ok: true, ignored: 'not a subscription payment' });
+    const p = await stripeInvoicePayment(c.env.DB, site, o);
+    if (!p) return c.json({ ok: true, ignored: "not this site's payment" });
+    await recordPayment(c.env.DB, site, p);
   } else if (event.type === 'charge.refunded') {
-    const original =
-      (await c.env.DB.prepare('SELECT * FROM payments WHERE site_id = ? AND id IN (?, ?)')
-        .bind(site.id, str(o.payment_intent) ?? '', str(o.invoice) ?? '')
-        .first<OriginalPayment>()) ??
-      // Newer API versions don't link a charge to its invoice; fall back to the customer's latest payment.
-      (await c.env.DB.prepare("SELECT * FROM payments WHERE site_id = ? AND customer_id = ? AND kind = 'payment' ORDER BY ts DESC LIMIT 1")
-        .bind(site.id, str(o.customer) ?? '')
-        .first<OriginalPayment>());
-    if (!original) return c.json({ ok: true, ignored: 'unknown payment' });
-    const refundedAt = Date.now();
-    const money = await refundInSiteCurrency(
-      c.env.DB,
-      site.currency,
-      { amount: Number(o.amount_refunded) || 0, currency: String(o.currency ?? site.currency), ts: refundedAt },
-      original,
-    );
-    // amount_refunded is the running total, so a second partial refund replaces the row.
-    await c.env.DB.prepare(
-      `INSERT OR REPLACE INTO payments (id, site_id, provider, ts, amount, kind, currency, visitor_id, session_id, customer_id, email, name, original_amount, original_currency)
-       VALUES (?, ?, 'stripe', ?, ?, 'refund', ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-      .bind(
-        `${o.id}:refund`,
-        site.id,
-        refundedAt,
-        -Math.abs(money.amount),
-        money.currency,
-        original.visitor_id,
-        original.session_id,
-        str(o.customer),
-        str(o.billing_details?.email)?.toLowerCase() ?? null,
-        str(o.billing_details?.name),
-        money.original_amount === null ? null : -Math.abs(money.original_amount),
-        money.original_currency,
-      )
-      .run();
+    if (!(await recordStripeRefund(c.env.DB, site, o, Date.now()))) return c.json({ ok: true, ignored: 'unknown payment' });
   }
   // Every other event type is acknowledged so Stripe doesn't retry it.
   return c.json({ ok: true });

@@ -9,7 +9,7 @@
 import type { Env, Site } from './env';
 import { forgetSite } from './env';
 import { decryptSecret } from './lib/crypto';
-import { tzOffset } from './lib/time';
+import { historyFloor, stepHistory } from './history';
 import { dodoIsRenewal, dodoPaymentInput, recordDodoRefund, recordPayment } from './payments';
 
 const HOSTS = { live: 'https://live.dodopayments.com', test: 'https://test.dodopayments.com' } as const;
@@ -69,12 +69,8 @@ export async function storedKey(env: Env, site: Site): Promise<string | null> {
  * it ends, because that history already holds those days' revenue. Otherwise, the last 90 days.
  */
 export async function defaultSyncFrom(env: Env, site: Site): Promise<number> {
-  const row = await env.DB.prepare('SELECT MAX(day) AS last FROM imported_daily WHERE site_id = ?').bind(site.id).first<{ last: string | null }>();
-  if (row?.last) {
-    const nextDayUtc = Date.parse(row.last + 'T00:00:00Z') + 86_400_000;
-    return nextDayUtc - tzOffset(site.timezone, nextDayUtc);
-  }
-  return Date.now() - 90 * 86_400_000;
+  // The first sync reaches back 90 days; history.ts imports anything older.
+  return Math.max(await historyFloor(env, site), Date.now() - 90 * 86_400_000);
 }
 
 const PAGE = 100;
@@ -147,6 +143,22 @@ async function pullPayments({ env, site, key, mode, started }: Pull, gte: string
   return recorded;
 }
 
+/** Succeeded refunds created from `gte` (until `lte`) of payments this site recorded. */
+async function pullRefunds({ env, site, key, mode, started }: Pull, gte: string, lte: string | undefined) {
+  let refunds = 0;
+  // Dodo can't filter refunds by brand, so take the succeeded ones and keep refunds of this site's payments.
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const r = await dodo(env, key, mode, '/refunds', { status: 'succeeded', created_at_gte: gte, created_at_lte: lte, page_size: PAGE, page_number: page });
+    const items = (r?.items ?? []) as Record<string, any>[];
+    for (const data of items) {
+      const exists = await env.DB.prepare('SELECT 1 FROM payments WHERE id = ? AND site_id = ?').bind(String(data.refund_id), site.id).first();
+      if (!exists && (await recordDodoRefund(env.DB, site, data, Date.parse(data.created_at ?? '') || started))) refunds++;
+    }
+    if (items.length < PAGE) break;
+  }
+  return refunds;
+}
+
 /**
  * Pull this site's brand's new payments and refunds. Records progress or the error on the site row.
  * `late` also looks back LATE_MS for payments that succeeded long after they were created (renewals paid by UPI
@@ -175,18 +187,20 @@ export async function syncDodo(env: Env, site: Site, { late = false }: { late?: 
     // them all still counts as synced.
     const lateFrom = Math.max(from, started - LATE_MS);
     if (late && lateFrom < recent) payments += await pullPayments(pull, new Date(lateFrom).toISOString(), since, false);
-    let refunds = 0;
 
-    // Dodo can't filter refunds by brand, so take the succeeded ones and keep refunds of this site's payments.
-    for (let page = 0; page < MAX_PAGES; page++) {
-      const r = await dodo(env, key, mode, '/refunds', { status: 'succeeded', created_at_gte: since, page_size: PAGE, page_number: page });
-      const items = (r?.items ?? []) as Record<string, any>[];
-      for (const data of items) {
-        const exists = await env.DB.prepare('SELECT 1 FROM payments WHERE id = ? AND site_id = ?').bind(String(data.refund_id), site.id).first();
-        if (!exists && (await recordDodoRefund(env.DB, site, data, Date.parse(data.created_at ?? '') || started))) refunds++;
-      }
-      if (items.length < PAGE) break;
-    }
+    const refunds = await pullRefunds(pull, since, undefined);
+    // Older history, a few months a run, until there is none. Not on the Live payments check, which runs every few seconds.
+    if (late) payments += (await stepHistory(env, site, 'dodo', from || started, {
+      pull: async (a, b) => {
+        const lte = new Date(b - 1).toISOString();
+        return (await pullPayments(pull, new Date(a).toISOString(), lte, false)) + (await pullRefunds(pull, new Date(a).toISOString(), lte));
+      },
+      anyBefore: async (t) => {
+        const r = await dodo(env, key, mode, '/payments', { brand_id: site.dodo_brand_id!, status: 'succeeded', created_at_lte: new Date(t - 1).toISOString(), page_size: 1, page_number: 0 });
+        return (r?.items ?? []).length > 0;
+      },
+      refundsSince: (floor) => pullRefunds(pull, new Date(floor).toISOString(), undefined),
+    })).imported;
 
     await setStatus(null, true);
     return { payments, refunds };

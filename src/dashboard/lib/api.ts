@@ -52,6 +52,14 @@ export interface Site {
   polar_sync_from?: number | null;
   polar_synced_at?: number | null;
   polar_sync_error?: string | null;
+  dodo_history_before?: number | null;
+  polar_history_before?: number | null;
+  stripe_api_connected?: boolean;
+  stripe_api_mode?: string | null;
+  stripe_account_name?: string | null;
+  stripe_synced_at?: number | null;
+  stripe_sync_error?: string | null;
+  stripe_history_before?: number | null;
   created_at: number;
   visitors24h?: number;
   online?: number;
