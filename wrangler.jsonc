@@ -29,8 +29,10 @@
     {
       "binding": "DB",
       "database_name": "open-analytics",
-      // Replace with the id printed by `npx wrangler d1 create open-analytics` (local development works without it).
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // This deployment's database (Cloudflare's builds deploy from this file). Not a secret: it does nothing
+      // without the account's credentials. Deploying your own copy? Put the id from
+      // `npx wrangler d1 create open-analytics` here.
+      "database_id": "a6f7c781-90e8-4b2a-8916-ff50e0c80ad2",
       "migrations_dir": "migrations"
     }
   ]
