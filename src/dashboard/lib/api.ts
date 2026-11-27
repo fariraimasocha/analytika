@@ -45,6 +45,13 @@ export interface Site {
   dodo_sync_from?: number | null;
   dodo_synced_at?: number | null;
   dodo_sync_error?: string | null;
+  /** Polar connected by access token (the token itself never reaches the browser). */
+  polar_api_connected?: boolean;
+  polar_api_mode?: 'live' | 'sandbox' | null;
+  polar_org_name?: string | null;
+  polar_sync_from?: number | null;
+  polar_synced_at?: number | null;
+  polar_sync_error?: string | null;
   created_at: number;
   visitors24h?: number;
   online?: number;

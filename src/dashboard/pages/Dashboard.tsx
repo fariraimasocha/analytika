@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { navigate } from '../App';
 import { CrawlersPanel } from '../components/CrawlersPanel';
 import { GoalsPanel } from '../components/GoalsPanel';
@@ -6,13 +6,16 @@ import { OverviewCard } from '../components/OverviewCard';
 import { Panel, renderLabel } from '../components/Panel';
 import { SearchInsights } from '../components/SearchInsights';
 import { Toolbar } from '../components/Toolbar';
-import { CloseIcon, GlobeIcon } from '../components/Icons';
+import { CloseIcon } from '../components/Icons';
 import { VisitorModal } from '../components/VisitorModal';
 import { qs, type Overview, type Site } from '../lib/api';
 import { DashContext, type Dash } from '../lib/context';
 import { fmtMoney } from '../lib/format';
 import { useApi } from '../lib/useApi';
 import { useQueryState } from '../lib/useQueryState';
+
+/** Sections arrive top to bottom on load (styles.css .oa-rise). */
+const rise = (i: number) => ({ '--i': i }) as CSSProperties;
 
 const FILTER_LABELS: Record<string, { label: string; dim: string }> = {
   channel: { label: 'Channel', dim: 'channel' },
@@ -33,24 +36,6 @@ const FILTER_LABELS: Record<string, { label: string; dim: string }> = {
   hostname: { label: 'Hostname', dim: 'hostname' },
   goal: { label: 'Completed goal', dim: 'goal' },
 };
-
-/** The round globe button floating at the bottom of the dashboard: opens the real-time map. */
-function MapButton({ online, onOpen }: { online: number; onOpen: () => void }) {
-  return (
-    <button
-      onClick={onOpen}
-      aria-label={`Open the real-time map, ${online} online`}
-      title="Real-time map (M)"
-      className="fixed bottom-5 left-1/2 z-40 flex h-12 -translate-x-1/2 items-center gap-2.5 rounded-full bg-ink pl-3.5 pr-4 text-sm font-medium text-paper shadow-pop transition-transform hover:-translate-y-0.5"
-    >
-      <GlobeIcon size={20} />
-      Live map
-      {online > 0 && (
-        <span className="num flex h-5 min-w-5 items-center justify-center rounded-full bg-live px-1.5 text-[11px] font-bold text-white">{online}</span>
-      )}
-    </button>
-  );
-}
 
 /** Overview and, for the owner, Search & AI. The period and Back stay as they are when switching. */
 function ViewTabs({ siteId, view }: { siteId: string; view: 'overview' | 'search' }) {
@@ -140,7 +125,7 @@ export function Dashboard({ siteId, readOnly = false, view = 'overview' }: { sit
 
   return (
     <DashContext.Provider value={dash}>
-      <div className="mx-auto max-w-[1360px] px-4 pb-24 pt-4 sm:px-6 sm:pt-6">
+      <div className="mx-auto max-w-[1360px] px-4 pb-12 pt-4 sm:px-6 sm:pt-6">
         <Toolbar
           site={site}
           sites={sites!}
@@ -176,11 +161,11 @@ export function Dashboard({ siteId, readOnly = false, view = 'overview' }: { sit
               </div>
             )}
 
-            <div className="mt-5">
+            <div className="oa-rise mt-5">
               <OverviewCard data={overview} />
             </div>
 
-            <div className="mt-3 grid gap-3 lg:grid-cols-2">
+            <div className="oa-rise mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2" style={rise(1)}>
               <Panel
                 tabs={[
                   { label: 'Channel', dim: 'channel', filter: 'channel' },
@@ -213,11 +198,11 @@ export function Dashboard({ siteId, readOnly = false, view = 'overview' }: { sit
               />
             </div>
 
-            <div className="mt-3">
+            <div className="oa-rise mt-3" style={rise(2)}>
               <GoalsPanel totalVisitors={overview?.current.visitors ?? 0} />
             </div>
 
-            <div className="mt-3">
+            <div className="oa-rise mt-3" style={rise(3)}>
               <CrawlersPanel />
             </div>
 
@@ -233,7 +218,6 @@ export function Dashboard({ siteId, readOnly = false, view = 'overview' }: { sit
           </>
         )}
       </div>
-      <MapButton online={overview?.online ?? 0} onOpen={openLive} />
       {!readOnly && <VisitorModal key={visitor ?? 'none'} visitorId={visitor} onClose={() => setVisitor(null)} />}
     </DashContext.Provider>
   );

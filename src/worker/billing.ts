@@ -1,6 +1,6 @@
 import type { Context } from 'hono';
 import { getCookie } from 'hono/cookie';
-import { isHosted } from './auth';
+import { billingEnabled, isHosted } from './auth';
 import { forgetAllSites, type AppEnv, type Env } from './env';
 import { verifyStandardWebhook } from './lib/crypto';
 
@@ -93,6 +93,7 @@ async function checkoutUrl(env: Env, plan: string | undefined) {
 
 /** GET /api/billing/checkout[?plan=monthly]: send the signed-in user to the Dodo payment link, tagged with their account. */
 export async function checkout(c: Context<AppEnv>) {
+  if (!billingEnabled(c.env)) return c.json({ error: 'Billing is not enabled' }, 404);
   const user = c.get('user');
   const url = await checkoutUrl(c.env, c.req.query('plan'));
   if (!url) return c.json({ error: 'Billing is not configured yet' }, 503);

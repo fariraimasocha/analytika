@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api, type Me } from './lib/api';
 import { BRAND } from './lib/brand';
-import { Billing } from './pages/Billing';
+import { Landing } from './pages/Landing';
 import { Dashboard } from './pages/Dashboard';
 import { LivePage } from './pages/Live';
 import { Login } from './pages/Login';
@@ -29,9 +29,9 @@ function usePath() {
 const SITE = window.location.origin;
 const HOME_TITLE = BRAND;
 const HOME_DESCRIPTION = `${BRAND}: visitors, sources and revenue for your websites.`;
-/** The owner's sign-in page. Nothing links to it: the owner types it in. */
+/** Retain the owner's existing sign-in URL alongside /login. */
 export const ADMIN_LOGIN = '/admin-login';
-const APP_PAGE = /^\/(admin-login|billing(\/.*)?|site\/[\w-]+(\/settings|\/live|\/search)?\/?)$/;
+const APP_PAGE = /^\/(login|admin-login|site\/[\w-]+(\/settings|\/live|\/search)?\/?)$/;
 const LIVE_PAGE = /^\/site\/([\w-]+)\/live\/?$/;
 
 function setTag(selector: string, create: () => HTMLElement, attr: string, value: string) {
@@ -44,12 +44,12 @@ function setTag(selector: string, create: () => HTMLElement, attr: string, value
 }
 const meta = (name: string) => () => Object.assign(document.createElement('meta'), { name });
 
-// A private dashboard: every page keeps the same title and stays out of search results.
+// The public landing page is indexable; dashboard routes stay private.
 function usePageMeta(path: string) {
   useEffect(() => {
     document.title = HOME_TITLE;
     setTag('meta[name="description"]', meta('description'), 'content', HOME_DESCRIPTION);
-    setTag('meta[name="robots"]', meta('robots'), 'content', 'noindex');
+    setTag('meta[name="robots"]', meta('robots'), 'content', path === '/' ? 'index, follow' : 'noindex');
     setTag('link[rel="canonical"]', () => Object.assign(document.createElement('link'), { rel: 'canonical' }), 'href', SITE + '/');
   }, [path]);
 }
@@ -107,15 +107,21 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
 
-  // Already signed in: the sign-in page has nothing to show, go to the websites list.
+  // Already signed in: the sign-in page has nothing to show. Back to the AI app's consent page if that's where
+  // sign-in started (oauth.ts), otherwise the websites list.
+  const afterLogin = useCallback(() => {
+    const next = new URLSearchParams(window.location.search).get('next');
+    if (next?.startsWith('/oauth/authorize?')) window.location.assign(next);
+    else navigate('/', { replace: true });
+  }, []);
   useEffect(() => {
-    if (me?.loggedIn && path === ADMIN_LOGIN) navigate('/', { replace: true });
-  }, [me?.loggedIn, path]);
+    if (me?.loggedIn && (path === ADMIN_LOGIN || path === '/login')) afterLogin();
+  }, [me?.loggedIn, path, afterLogin]);
 
   const onLogin = useCallback(async () => {
     await refresh();
-    if (window.location.pathname === ADMIN_LOGIN) navigate('/', { replace: true });
-  }, [refresh]);
+    if (window.location.pathname === ADMIN_LOGIN || window.location.pathname === '/login') afterLogin();
+  }, [refresh, afterLogin]);
 
   if (!me) return null;
 
@@ -123,19 +129,14 @@ export function App() {
 
   let page;
   if (!me.loggedIn) {
-    // Logged out: the public, read-only view of the owner's public sites. The sign-in form exists only at
-    // ADMIN_LOGIN; settings, billing and private sites look like any missing page, so nothing hints at it.
+    // The landing page is public; shared site dashboards remain available by their direct URLs.
     const publicSite = /^\/site\/([\w-]+)\/?$/.exec(path);
     const publicLive = LIVE_PAGE.exec(path);
-    if (path === ADMIN_LOGIN) page = <Login onLogin={onLogin} />;
+    if ((path === ADMIN_LOGIN || path === '/login')) page = <Login onLogin={onLogin} hosted={me.hosted} />;
     else if (publicLive) page = <LivePage key={path} siteId={publicLive[1]} readOnly />;
-    else if (path === '/' || publicSite) page = <PublicEntry key={path} siteId={publicSite?.[1]} />;
+    else if (path === '/') page = <Landing hosted={me.hosted} />;
+    else if (publicSite) page = <PublicEntry key={path} siteId={publicSite[1]} />;
     else page = <NotFound />;
-  } else if (me.hosted && !me.user?.paid) {
-    // Signed in but hasn't paid yet: the only thing to do is pick the plan.
-    page = <Billing />;
-  } else if (path.startsWith('/billing')) {
-    page = <Billing />;
   } else {
     const settings = /^\/site\/([\w-]+)\/settings\/?$/.exec(path);
     const live = LIVE_PAGE.exec(path);

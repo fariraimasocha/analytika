@@ -1,14 +1,16 @@
 import type { Context, Next } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { AppEnv, Env, Site } from './env';
-import { randomId, signToken, verifyToken } from './lib/crypto';
+import { pkceChallenge, randomId, signToken, verifyToken } from './lib/crypto';
 
 /**
  * Two modes:
  *  - self-hosted (default): one owner, password login (ADMIN_PASSWORD), sees every site.
- *  - hosted: set GOOGLE_CLIENT_ID/SECRET; anyone can sign in with Google, pays for a plan and sees only their own sites.
+ *  - hosted: set GOOGLE_CLIENT_ID/SECRET; anyone can sign in with Google and sees only their own sites.
  *    Emails in ADMIN_EMAILS never pay and also own the sites created before accounts existed.
  */
+export const billingEnabled = (env: Env) => env.BILLING_ENABLED === 'true';
+
 export const isHosted = (env: Env) => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 
 export interface User {
@@ -61,6 +63,7 @@ export const cookieName = (c: Context<AppEnv>, base: string) => (isHttps(c) ? `_
 export const SESSION_DAYS = 7;
 const AUTH_DAYS = SESSION_DAYS;
 const OAUTH_COOKIE = 'ml_oauth';
+const PKCE_COOKIE = 'ml_google_pkce';
 
 export function isAdminEmail(env: Env, email: string | null | undefined) {
   if (!email) return false;
@@ -79,7 +82,7 @@ export function planActive(status: string | null | undefined, until: number | nu
 
 /** Should events for this site still be recorded? (Self-hosted: always. Hosted: only while the owner has access.) */
 export function siteOwnerActive(env: Env, site: Site & { owner_email?: string | null; owner_plan_status?: string | null; owner_plan_until?: number | null }) {
-  if (!isHosted(env) || !site.owner_id) return true;
+  if (!billingEnabled(env) || !isHosted(env) || !site.owner_id) return true;
   return isAdminEmail(env, site.owner_email) || planActive(site.owner_plan_status, site.owner_plan_until);
 }
 
@@ -111,11 +114,39 @@ export async function sessionEpoch(env: Env): Promise<string> {
 }
 
 export async function endAllSessions(env: Env) {
-  await env.DB.prepare(
-    "INSERT INTO auth_state (key, value) VALUES ('session_epoch', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-  )
-    .bind(randomId(12))
-    .run();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO auth_state (key, value) VALUES ('session_epoch', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(
+      randomId(12),
+    ),
+    // AI assistants' tokens (tokens.ts) go too: someone who got in could have minted one.
+    env.DB.prepare("DELETE FROM api_tokens WHERE subject = 'admin'"),
+  ]);
+}
+
+/** The subject an API token acts as: "admin" (self-hosted password) or "u:<userId>" (hosted Google). */
+export const subjectOf = (env: Env, user: User) => (isHosted(env) ? `u:${user.id}` : 'admin');
+
+/**
+ * The user behind a token's subject. A self-hosted "admin" token has no session epoch of its own: signing out
+ * everywhere deletes the tokens instead (endAllSessions).
+ */
+export async function userFromSubject(env: Env, subject: string): Promise<User | null> {
+  if (subject === 'admin') return isHosted(env) ? null : SELF_HOSTED_OWNER;
+  if (!subject.startsWith('u:') || !isHosted(env)) return null;
+  const row = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(subject.slice(2)).first<UserRow>();
+  if (!row) return null;
+  const admin = isAdminEmail(env, row.email);
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    avatar: row.avatar,
+    admin,
+    paid: !billingEnabled(env) || admin || planActive(row.plan_status, row.plan_until),
+    plan_status: row.plan_status,
+    plan_until: row.plan_until,
+    plan: row.plan,
+  };
 }
 
 export async function currentUser(c: Context<AppEnv>): Promise<User | null> {
@@ -130,21 +161,7 @@ export async function currentUser(c: Context<AppEnv>): Promise<User | null> {
     return parts[0].slice('admin:'.length) === (await sessionEpoch(c.env)) ? SELF_HOSTED_OWNER : null;
   }
   // Hosted Google session: "u:<userId>.<expires>"
-  if (!parts[0].startsWith('u:') || !isHosted(c.env)) return null;
-  const row = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(parts[0].slice(2)).first<UserRow>();
-  if (!row) return null;
-  const admin = isAdminEmail(c.env, row.email);
-  return {
-    id: row.id,
-    email: row.email,
-    name: row.name,
-    avatar: row.avatar,
-    admin,
-    paid: admin || planActive(row.plan_status, row.plan_until),
-    plan_status: row.plan_status,
-    plan_until: row.plan_until,
-    plan: row.plan,
-  };
+  return parts[0].startsWith('u:') ? userFromSubject(c.env, parts[0]) : null;
 }
 
 export const requireUser = async (c: Context<AppEnv>, next: Next) => {
@@ -167,9 +184,17 @@ function redirectUri(c: Context<AppEnv>) {
   return `${new URL(c.req.url).origin}/api/auth/google/callback`;
 }
 
+/** Where to go after signing in: only ever back to an AI app's consent page (oauth.ts), never another site. */
+export const safeNext = (v: string | null | undefined) => (typeof v === 'string' && v.startsWith('/oauth/authorize?') ? v : null);
+const NEXT_COOKIE = 'ml_next';
+
 export async function googleStart(c: Context<AppEnv>) {
   if (!isHosted(c.env)) return c.text('Google sign-in is not configured', 404);
+  const next = safeNext(c.req.query('next'));
+  if (next) setCookie(c, NEXT_COOKIE, next, { httpOnly: true, secure: new URL(c.req.url).protocol === 'https:', sameSite: 'Lax', path: '/api/auth/google', maxAge: 600 });
   const state = randomId(16);
+  const verifier = randomId(32);
+  setCookie(c, PKCE_COOKIE, verifier, { httpOnly: true, secure: isHttps(c), sameSite: 'Lax', path: '/api/auth/google', maxAge: 600 });
   setCookie(c, OAUTH_COOKIE, state, {
     httpOnly: true,
     secure: new URL(c.req.url).protocol === 'https:',
@@ -184,6 +209,8 @@ export async function googleStart(c: Context<AppEnv>) {
     scope: 'openid email profile',
     state,
     prompt: 'select_account',
+    code_challenge: await pkceChallenge(verifier),
+    code_challenge_method: 'S256',
   });
   return c.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${q}`);
 }
@@ -195,12 +222,24 @@ function decodeJwtPayload(jwt: string): Record<string, any> {
 }
 
 export async function googleCallback(c: Context<AppEnv>) {
+  try {
+    return await finishGoogleCallback(c);
+  } catch {
+    return c.redirect('/?login_error=' + encodeURIComponent('Google sign-in failed. Please try again.'));
+  }
+}
+
+async function finishGoogleCallback(c: Context<AppEnv>) {
   if (!isHosted(c.env)) return c.text('Google sign-in is not configured', 404);
   const fail = (msg: string) => c.redirect(`/?login_error=${encodeURIComponent(msg)}`);
   const state = c.req.query('state');
   const expected = getCookie(c, OAUTH_COOKIE);
+  const verifier = getCookie(c, PKCE_COOKIE);
+  deleteCookie(c, PKCE_COOKIE, { path: '/api/auth/google' });
   deleteCookie(c, OAUTH_COOKIE, { path: '/api/auth/google' });
-  if (!state || !expected || state !== expected) return fail('Sign-in expired, please try again.');
+  const next = safeNext(getCookie(c, NEXT_COOKIE));
+  if (next) deleteCookie(c, NEXT_COOKIE, { path: '/api/auth/google' });
+  if (!state || !expected || state !== expected || !verifier) return fail('Sign-in expired, please try again.');
   const code = c.req.query('code');
   if (!code) return fail(c.req.query('error') ?? 'Sign-in was cancelled.');
 
@@ -213,6 +252,7 @@ export async function googleCallback(c: Context<AppEnv>) {
       client_secret: c.env.GOOGLE_CLIENT_SECRET!,
       redirect_uri: redirectUri(c),
       grant_type: 'authorization_code',
+      code_verifier: verifier,
     }),
   });
   if (!res.ok) return fail('Google sign-in failed.');
@@ -221,7 +261,7 @@ export async function googleCallback(c: Context<AppEnv>) {
   // The token came straight from Google over TLS, so its claims can be trusted; still check who it's for.
   const claims = decodeJwtPayload(tokens.id_token);
   const issOk = claims.iss === 'https://accounts.google.com' || claims.iss === 'accounts.google.com';
-  if (!issOk || claims.aud !== c.env.GOOGLE_CLIENT_ID || !claims.sub || !claims.email || claims.email_verified === false) {
+  if (!issOk || claims.aud !== c.env.GOOGLE_CLIENT_ID || !claims.sub || !claims.email || claims.email_verified !== true || typeof claims.exp !== 'number' || claims.exp <= Date.now() / 1000) {
     return fail('Google sign-in failed.');
   }
   const email = String(claims.email).toLowerCase();
@@ -253,5 +293,6 @@ export async function googleCallback(c: Context<AppEnv>) {
   await c.env.DB.batch(stmts);
   await setSession(c, `u:${id}`);
   // ?signup=1 lets the app record a "signup_completed" goal for brand-new accounts.
+  if (next) return c.redirect(next);
   return c.redirect(existing ? '/' : '/?signup=1');
 }

@@ -139,7 +139,7 @@ export function Billing() {
                 {plan?.supportEmail ? ` or email ${plan.supportEmail}` : ''}.
               </div>
             )}
-            <div className="mt-6 text-sm font-medium uppercase tracking-wider text-revenue">
+            <div className="mt-6 text-sm font-medium uppercase tracking-wider text-revenueInk">
               {plan?.interval === 'lifetime' ? 'Lifetime deal' : 'Founding member'}
               {plan?.monthly && <span className="ml-2 rounded-full bg-revenue px-2 py-0.5 text-[11px] text-white">Best value</span>}
             </div>

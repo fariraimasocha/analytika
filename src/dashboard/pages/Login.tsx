@@ -4,13 +4,15 @@ import { ThemeToggle } from '../components/ThemeToggle';
 import { api } from '../lib/api';
 import { BRAND } from '../lib/brand';
 
-/** The owner's sign-in, at a URL nothing links to. Limits and lockouts are enforced by the server. */
-export function Login({ onLogin }: { onLogin: () => void }) {
+/** Google sign-in when configured; otherwise the existing owner password flow. */
+export function Login({ onLogin, hosted = false }: { onLogin: () => void; hosted?: boolean }) {
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [error, setError] = useState('');
   const [locked, setLocked] = useState(false);
   const [busy, setBusy] = useState(false);
+  const next = new URLSearchParams(window.location.search).get('next');
+  const googleUrl = '/api/auth/google' + (next?.startsWith('/oauth/authorize?') ? `?next=${encodeURIComponent(next)}` : '');
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -40,7 +42,8 @@ export function Login({ onLogin }: { onLogin: () => void }) {
             <Mark size={36} />
           </span>
           <h1 className="mt-5 text-2xl font-semibold tracking-tight">Sign in</h1>
-          <p className="mt-1 text-sm text-stone-500">{BRAND} is open to its owner only.</p>
+          <p className="mt-1 text-sm text-stone-500">{hosted ? `Your websites, all in ${BRAND}.` : `${BRAND} owner sign-in.`}</p>
+          {hosted ? <a className="btn mt-7 w-full py-3" href={googleUrl}>Continue with Google</a> : <>
 
           <label className="label mt-7" htmlFor="pw">
             Password
@@ -76,6 +79,8 @@ export function Login({ onLogin }: { onLogin: () => void }) {
           <button className="btn-dark mt-5 w-full py-2" disabled={busy || !password}>
             {busy ? 'Checking…' : 'Sign in'}
           </button>
+          </>}
+          <a href="/" className="mt-6 block text-sm text-stone-500 hover:text-ink">← Back to home</a>
         </form>
       </div>
     </div>

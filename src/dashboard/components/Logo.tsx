@@ -1,11 +1,13 @@
 import { BRAND } from '../lib/brand';
 
-/** The mark: an open ring with a visitor arriving through the gap. */
+/** The mark: ascending bars with a visitor insight on the tallest. */
 export function Mark({ size = 26 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className="shrink-0">
-      <path d="M24.69 13.67A9 9 0 1 1 18.33 7.31" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" />
-      <circle cx="22.6" cy="9.4" r="2.6" className="fill-visitors" />
+      <rect x="4.2" y="18.2" width="6" height="9" rx="2.4" fill="currentColor" />
+      <rect x="13" y="12.2" width="6" height="15" rx="2.4" fill="currentColor" />
+      <rect x="21.8" y="7.6" width="6" height="19.6" rx="2.4" fill="currentColor" />
+      <circle cx="24.8" cy="4" r="2.55" className="fill-revenue" />
     </svg>
   );
 }

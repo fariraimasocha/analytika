@@ -44,7 +44,7 @@ export default defineConfig(({ mode }) => {
     // .env and .env.local live at the project root, next to package.json.
     envDir: ROOT,
     publicDir: '../../public',
-    plugins: [react(), manifest(env.VITE_APP_NAME || 'Open Analytics')],
+    plugins: [react(), manifest(env.VITE_APP_NAME || 'Analytika')],
     build: { outDir: '../../dist', emptyOutDir: true, chunkSizeWarningLimit: 1200 },
     server: {
       port: 5173,

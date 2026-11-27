@@ -1,4 +1,5 @@
 import type { Site } from './api';
+import { BRAND } from './brand';
 
 /**
  * A copy-paste prompt for the site owner's coding AI (Claude Code, Cursor, Copilot…),
@@ -7,9 +8,9 @@ import type { Site } from './api';
  */
 export function buildAiPrompt(site: Site, origin: string): string {
   const script = `<script defer data-website-id="${site.id}" src="${origin}/js/script.js"></script>`;
-  return `You are setting up Open Analytics (analytics + revenue attribution) in this codebase. Open Analytics is my self-hosted analytics (like DataFast / Plausible). Do the work directly in the code. Only ask me questions about things you cannot find out by reading the codebase, and ask them all together, up front, before making changes.
+  return `You are setting up ${BRAND} (analytics + revenue attribution) in this codebase. ${BRAND} is my self-hosted analytics (like DataFast / Plausible). Do the work directly in the code. Only ask me questions about things you cannot find out by reading the codebase, and ask them all together, up front, before making changes.
 
-## My Open Analytics values (already correct — use them as-is)
+## My ${BRAND} values (already correct — use them as-is)
 - Dashboard / API host: ${origin}
 - Website ID: ${site.id}
 - Tracked domain: ${site.domain} (all subdomains such as app.${site.domain} count as the same site)
@@ -24,16 +25,16 @@ export function buildAiPrompt(site: Site, origin: string): string {
 - If the project has a Content-Security-Policy, allow ${origin} in script-src and connect-src.
 
 ## Task 2 — Revenue attribution with Dodo Payments or Stripe (most important)
-The script stores two first-party cookies: \`ml_vid\` (visitor id) and \`ml_sid\` (session id). Every Dodo or Stripe payment must carry them as metadata so Open Analytics knows which visitor (and therefore which tweet / article / Google page) made the money.
+The script stores two first-party cookies: \`ml_vid\` (visitor id) and \`ml_sid\` (session id). Every Dodo or Stripe payment must carry them as metadata so ${BRAND} knows which visitor (and therefore which tweet / article / Google page) made the money.
 - Search the codebase for payment code. Dodo: "dodopayments", "DodoPayments", "checkoutSessions.create", "payments.create", "subscriptions.create", "checkout.dodopayments.com", "/buy/". Stripe: "stripe", "checkout.sessions.create", "buy.stripe.com".
 - Where a checkout/payment/subscription is created on the SERVER, read the cookies from the incoming request and MERGE them into the existing metadata (never drop existing metadata keys):
     metadata: { ...existingMetadata, ml_visitor_id: <cookie ml_vid> ?? '', ml_session_id: <cookie ml_sid> ?? '' }
   Next.js App Router example: const jar = await cookies(); jar.get('ml_vid')?.value
 - If the checkout request is made from the BROWSER to the server (fetch/axios), it normally already sends cookies on the same domain. If the API is on a different domain, read the ids in the browser with window.openAnalytics.attribution() (returns { ml_visitor_id, ml_session_id }) and send them in the request body, then put them in metadata on the server.
 - Static Dodo payment links (<a href="https://checkout.dodopayments.com/buy/...">) need no change — the script adds metadata to them automatically on click. But if code redirects to a payment link with JavaScript (window.location = ...), append the params yourself: ?metadata_ml_visitor_id=<id>&metadata_ml_session_id=<id> using window.openAnalytics.attribution().
-- Make sure every checkout has a return/redirect URL on this site (e.g. return_url: 'https://${site.domain}/thanks' for checkout sessions, or ?redirect_url=... on payment links), and that page loads the Open Analytics script. Dodo appends ?payment_id=... (or ?subscription_id=...) to it, and Open Analytics uses that to link the payment to the visitor even if metadata is lost. Keep those query params on the URL (don't strip them before the page loads).
-- Stripe Checkout: put the same two keys in the session's metadata, and make success_url a page on this site ending in ?session_id={CHECKOUT_SESSION_ID} (Stripe fills it in; Open Analytics uses it to match the payment). Stripe Payment Links (buy.stripe.com) need no change — the script sets client_reference_id on click, unless the code already sets its own.
-- Do NOT touch payment webhooks in this codebase for Open Analytics. I connect them myself in the provider's dashboard (Dodo: ${origin}/api/webhooks/dodo/${site.id}, Stripe: ${origin}/api/webhooks/stripe/${site.id}).
+- Make sure every checkout has a return/redirect URL on this site (e.g. return_url: 'https://${site.domain}/thanks' for checkout sessions, or ?redirect_url=... on payment links), and that page loads the ${BRAND} script. Dodo appends ?payment_id=... (or ?subscription_id=...) to it, and ${BRAND} uses that to link the payment to the visitor even if metadata is lost. Keep those query params on the URL (don't strip them before the page loads).
+- Stripe Checkout: put the same two keys in the session's metadata, and make success_url a page on this site ending in ?session_id={CHECKOUT_SESSION_ID} (Stripe fills it in; ${BRAND} uses it to match the payment). Stripe Payment Links (buy.stripe.com) need no change — the script sets client_reference_id on click, unless the code already sets its own.
+- Do NOT touch payment webhooks in this codebase for ${BRAND}. I connect them myself in the provider's dashboard (Dodo: ${origin}/api/webhooks/dodo/${site.id}, Stripe: ${origin}/api/webhooks/stripe/${site.id}).
 
 ## Task 3 — Identify logged-in users
 Right after a successful login/signup (and on app load when a user session exists), call:
@@ -60,5 +61,5 @@ Always call it with optional chaining (window.openAnalytics?.(...)) so pages nev
 1. A list of every file you changed and why.
 2. Which checkout/payment code paths now send ml_visitor_id / ml_session_id (and any you could not find or were unsure about).
 3. Which goals you added and where.
-4. How I can verify: open the site, in DevTools → Network a POST to ${origin}/api/event returns 202, and the visit appears in my Open Analytics dashboard within seconds.`;
+4. How I can verify: open the site, in DevTools → Network a POST to ${origin}/api/event returns 202, and the visit appears in my ${BRAND} dashboard within seconds.`;
 }

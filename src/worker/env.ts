@@ -7,6 +7,8 @@ export interface Env {
   SESSION_SECRET: string;
   /** Local testing only: send Dodo API calls to a stand-in server instead of live/test.dodopayments.com. */
   DODO_API_BASE?: string;
+  /** Local testing only: send Polar API calls to a stand-in server instead of api.polar.sh. */
+  POLAR_API_BASE?: string;
   /** Per-IP rate limiters (wrangler.jsonc `ratelimits`). Optional so tests and older configs still run. */
   EVENT_LIMIT?: RateLimit;
   API_LIMIT?: RateLimit;
@@ -16,6 +18,8 @@ export interface Env {
   DATAFAST_API_BASE?: string;
 
   // ---- Hosted (SaaS) mode, all optional. Setting the two Google values turns it on.
+  /** Billing is opt-in; Google accounts have access without payment by default. */
+  BILLING_ENABLED?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   /** Comma-separated emails that never pay and own the pre-existing sites. */
@@ -63,6 +67,13 @@ export interface Site {
   dodo_sync_from?: number | null;
   dodo_synced_at?: number | null;
   dodo_sync_error?: string | null;
+  /** Polar API sync (polar.ts). The token is stored encrypted and never returned to a browser. */
+  polar_api_key?: string | null;
+  polar_api_mode?: string | null;
+  polar_org_name?: string | null;
+  polar_sync_from?: number | null;
+  polar_synced_at?: number | null;
+  polar_sync_error?: string | null;
 }
 
 /** A site plus its owner's plan, used to stop recording when a hosted plan lapses. */

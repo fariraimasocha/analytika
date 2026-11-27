@@ -3,7 +3,8 @@ import { Area, Bar, ComposedChart, ResponsiveContainer, Tooltip, YAxis } from 'r
 import { currencyDecimals } from '../../shared/currency';
 import { navigate } from '../App';
 import { AddSiteDialog } from '../components/AddSiteDialog';
-import { Favicon, GearIcon, LogOutIcon, PlusIcon, RefreshIcon } from '../components/Icons';
+import { ConnectAI } from '../components/ConnectAI';
+import { Favicon, GearIcon, LogOutIcon, PlusIcon, RefreshIcon, SparkIcon } from '../components/Icons';
 import { LivePayments } from '../components/LivePayments';
 import { Logo } from '../components/Logo';
 import { ThemeToggle } from '../components/ThemeToggle';
@@ -34,6 +35,7 @@ const moneyText = (list: Money[]) => list.map((r) => fmtMoney(r.amount, r.curren
  */
 export function Sites({ readOnly = false }: { readOnly?: boolean }) {
   const [adding, setAdding] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const [periodValue, setPeriod] = usePref('ml_sites_period', '24h');
   const [reloadKey, setReloadKey] = useState(0);
   const base = readOnly ? '/api/public' : '/api';
@@ -84,6 +86,9 @@ export function Sites({ readOnly = false }: { readOnly?: boolean }) {
           <ThemeToggle />
           {!readOnly && (
             <>
+              <button className="btn-ghost" onClick={() => setConnecting(true)} title="Let Claude, ChatGPT or Cursor read your analytics">
+                <SparkIcon size={16} /> <span className="hidden sm:inline">Connect AI</span>
+              </button>
               <button className="icon-btn" onClick={logout} aria-label="Sign out" title="Sign out">
                 <LogOutIcon />
               </button>
@@ -157,6 +162,7 @@ export function Sites({ readOnly = false }: { readOnly?: boolean }) {
         </>
       )}
       {!readOnly && <AddSiteDialog open={adding} onClose={() => setAdding(false)} />}
+      {!readOnly && <ConnectAI open={connecting} onClose={() => setConnecting(false)} />}
     </div>
   );
 }

@@ -7,16 +7,20 @@ import plugin from 'tailwindcss/plugin';
  * the page draws, from the saved choice or the system setting). `stone-50…800` always run from the
  * quietest fill to the strongest text, so a class like `text-stone-500` means "secondary text" in both.
  *
- * Data colours: cobalt for visitors, marigold for revenue, green for people online right now.
+ * Data colours: ink blue for visitors (people arriving), coral for revenue (money, the warm thing you're
+ * here for), green for people online right now. Coral is too light for small text on white, so text that
+ * means revenue uses revenueInk. Good and bad changes are green and red, always with an arrow, so they
+ * never lean on colour alone or get mistaken for revenue.
  */
 const LIGHT = {
-  paper: '#f4f5f7', // page
+  paper: '#f5f6f8', // page
   surface: '#ffffff', // panels, inputs, menus
-  ink: '#15171c', // main text
-  visitors: '#3f5ce6',
-  revenue: '#e09422',
-  visitorsSoft: '#e7ebfd',
-  revenueSoft: '#fcefd8',
+  ink: '#14171c', // main text
+  visitors: '#2f5bd3',
+  revenue: '#e5603f',
+  revenueInk: '#b8432a',
+  visitorsSoft: '#e4eafb',
+  revenueSoft: '#fde5dd',
   live: '#0f9f74',
   'stone-50': '#f5f6f8',
   'stone-100': '#eceef2',
@@ -39,6 +43,7 @@ const LIGHT = {
   'emerald-100': '#d1fae5',
   'emerald-200': '#a7f3d0',
   'emerald-600': '#059669',
+  'emerald-700': '#047857',
   'emerald-800': '#065f46',
   'emerald-900': '#064e3b',
   'green-50': '#f0fdf4',
@@ -55,13 +60,14 @@ const LIGHT = {
 };
 
 const DARK = {
-  paper: '#0f1115',
-  surface: '#171a20',
+  paper: '#0e1014',
+  surface: '#161920',
   ink: '#e8eaee',
-  visitors: '#8b9cff',
-  revenue: '#f2b44e',
-  visitorsSoft: '#1f2645',
-  revenueSoft: '#3a2c15',
+  visitors: '#7c9bff',
+  revenue: '#ff8a6b',
+  revenueInk: '#ff8a6b',
+  visitorsSoft: '#1c2547',
+  revenueSoft: '#4a2219',
   live: '#3ed6a5',
   'stone-50': '#1d2028',
   'stone-100': '#232731',
@@ -84,6 +90,7 @@ const DARK = {
   'emerald-100': '#123527',
   'emerald-200': '#1d4d39',
   'emerald-600': '#34d399',
+  'emerald-700': '#4ade80',
   'emerald-800': '#6ee7b7',
   'emerald-900': '#a7f3d0',
   'green-50': '#0f2818',
@@ -118,7 +125,8 @@ export default {
       fontFamily: { sans: ['"Instrument Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
       colors,
       boxShadow: {
-        card: '0 1px 0 rgb(var(--stone-200) / 0.6)',
+        // Light theme: a soft lift. Dark theme: shadows don't read, so cards sit on a lighter surface with a border.
+        card: '0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.05)',
         pop: '0 12px 40px -12px rgb(0 0 0 / 0.28), 0 0 0 1px rgb(var(--stone-200))',
       },
     },

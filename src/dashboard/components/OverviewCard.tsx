@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Area, Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { Kpis, Overview } from '../lib/api';
 import { useDash } from '../lib/context';
@@ -8,15 +9,15 @@ import { useChartColors } from '../lib/theme';
 type Metric = 'visitors' | 'revenue';
 
 function Change({ cur, prev, invert = false }: { cur: number; prev: number; invert?: boolean }) {
-  if (!prev) return <span className="text-xs text-stone-400">No earlier data</span>;
+  if (!prev) return <span className="text-xs text-stone-500">No earlier data</span>;
   const pct = (cur - prev) / prev;
   if (!Number.isFinite(pct)) return null;
   const up = pct >= 0;
   const good = invert ? !up : up;
   const n = Math.abs(Math.round(pct * 100));
   return (
-    <span className={`num text-xs font-medium ${n === 0 ? 'text-stone-400' : good ? 'text-emerald-600' : 'text-red-500'}`} title="Compared with the period before">
-      {n === 0 ? 'Same as before' : `${up ? '+' : '−'}${n}% vs before`}
+    <span className={`num text-xs font-medium ${n === 0 ? 'text-stone-500' : good ? 'text-emerald-700' : 'text-red-600'}`} title="Compared with the period before">
+      {n === 0 ? 'Same as before' : `${up ? '↑' : '↓'} ${n}% vs before`}
     </span>
   );
 }
@@ -41,10 +42,17 @@ export function OverviewCard({ data }: { data: Overview | null; onLive?: () => v
     : [];
 
   const g = data?.range.granularity ?? 'day';
+  // The chart draws itself in once, when the page opens; the minute-by-minute refreshes then just update it.
+  const [drawIn, setDrawIn] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useEffect(() => {
+    if (!data || !drawIn) return;
+    const t = setTimeout(() => setDrawIn(false), 1200);
+    return () => clearTimeout(t);
+  }, [data, drawIn]);
 
   return (
-    <div>
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-stone-200 bg-stone-200 sm:grid-cols-3 lg:grid-cols-6">
+    <div className="card overflow-hidden">
+      <div className="grid grid-cols-2 gap-px border-b border-stone-200 bg-stone-200 sm:grid-cols-3 lg:grid-cols-6">
         {kpis.map((k) => {
           const toggle = !!k.metric;
           const off = toggle && hidden[k.metric!];
@@ -70,7 +78,11 @@ export function OverviewCard({ data }: { data: Overview | null; onLive?: () => v
                 )}
                 {k.label}
               </div>
-              <div className={`num mt-1 text-[30px] font-semibold leading-none tracking-tight ${off ? 'text-stone-400' : ''}`}>{k.value}</div>
+              <div className={`num mt-1.5 text-[28px] font-semibold leading-none tracking-tight transition-colors ${off ? 'text-stone-400' : ''}`}>
+                <span key={k.value} className="oa-tick">
+                  {k.value}
+                </span>
+              </div>
               <div className="mt-2 h-4">
                 <Change cur={c![k.key]} prev={p![k.key]} invert={k.invert} />
               </div>
@@ -80,7 +92,7 @@ export function OverviewCard({ data }: { data: Overview | null; onLive?: () => v
         {!data && <div className="col-span-full h-[106px] animate-pulse bg-surface" />}
       </div>
 
-      <div className="card mt-3 h-[320px] px-1 pb-2 pt-5 sm:px-3">
+      <div className="h-[320px] px-1 pb-2 pt-5 sm:px-3">
         {data && (
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={data.series} margin={{ top: 5, right: 4, left: 0, bottom: 0 }}>
@@ -130,7 +142,7 @@ export function OverviewCard({ data }: { data: Overview | null; onLive?: () => v
                   );
                 }}
               />
-              {!hidden.revenue && <Bar yAxisId="r" dataKey="revenue" fill={color.revenue} radius={[3, 3, 0, 0]} maxBarSize={28} isAnimationActive={false} />}
+              {!hidden.revenue && <Bar yAxisId="r" dataKey="revenue" fill={color.revenue} radius={[3, 3, 0, 0]} maxBarSize={28} isAnimationActive={drawIn} animationDuration={700} />}
               {!hidden.visitors && (
                 <Area
                   yAxisId="v"
@@ -141,7 +153,8 @@ export function OverviewCard({ data }: { data: Overview | null; onLive?: () => v
                   fill={`url(#vis-${color.theme})`}
                   dot={false}
                   activeDot={{ r: 4, fill: color.visitors, stroke: color.surface, strokeWidth: 2 }}
-                  isAnimationActive={false}
+                  isAnimationActive={drawIn}
+                  animationDuration={900}
                 />
               )}
             </ComposedChart>

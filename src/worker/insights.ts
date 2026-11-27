@@ -404,7 +404,11 @@ export function findings(d: InsightData): Finding[] {
   }
 
   if (d.crawls.tracking === 'server') {
-    const unread = d.pages.filter((p) => p.fetches >= 5 && p.ai_visitors === 0).sort((a, b) => b.fetches - a.fetches);
+    // Files meant for machines (robots.txt, sitemap.xml, llms.txt, feeds) are read by crawlers and never visited.
+    const forMachines = (path: string) => /\.(txt|xml|json|rss|atom)$/i.test(path);
+    const unread = d.pages
+      .filter((p) => p.fetches >= 5 && p.ai_visitors === 0 && !forMachines(p.path))
+      .sort((a, b) => b.fetches - a.fetches);
     const fetches = unread.reduce((n, p) => n + p.fetches, 0);
     if (unread.length && fetches >= 10) {
       out.push({

@@ -2,7 +2,7 @@
  * Fireworks for a new payment: rockets rise from the bottom and burst, on a canvas laid over the page for a
  * couple of seconds and then removed. Skipped entirely when the system asks for reduced motion.
  */
-const COLORS = ['#5b7cfa', '#f2b44e', '#3ed6a5', '#e5677a', '#a07cf0', '#ffd166'];
+const COLORS = ['#7c9bff', '#ff8a6b', '#3ed6a5', '#e5677a', '#a07cf0', '#ffd166'];
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 
 interface Particle {

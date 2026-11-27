@@ -16,7 +16,7 @@ Google Analytics, built for indie hackers, SaaS founders and makers who want to 
 ## Features
 
 - **Revenue attribution:** every payment is tied to the visitor who paid and the source, campaign or post that brought
-  them. Works with Stripe, Dodo Payments, or any provider through a simple API
+  them. Works with Stripe, Dodo Payments, Polar, or any provider through a simple API
 - **Visitors and revenue together:** visitors, revenue, conversion rate, revenue per visitor, bounce rate and time on
   site, each compared with the period before, on one chart (hourly, daily, weekly or monthly)
 - **Where people come from:** channel, referrer (X, Google, ChatGPT, Claude, Perplexity, Reddit, Hacker News…),
@@ -47,7 +47,7 @@ for people who'd rather own their data, pay nothing, or change the code.
 | Price | Free on Cloudflare's free plan ($5/month Workers Paid if you outgrow it) | Paid subscription |
 | Source code | Open source, MIT | Closed source |
 | Where your data lives | Your own Cloudflare account (D1 database) | DataFast's servers |
-| Revenue attribution | Stripe, Dodo Payments, any provider through the API | Yes |
+| Revenue attribution | Stripe, Dodo Payments, Polar, any provider through the API | Yes |
 | Real-time globe | Yes | Yes |
 | AI crawler tracking | Yes, with a few lines in your site's server | Yes |
 | Switching | One-click import of your DataFast history | |
@@ -64,9 +64,26 @@ npm run build                     # builds the dashboard once
 npm run dev                       # starts the API (port 8787) and the dashboard (port 5173)
 ```
 
-Open **http://localhost:5173**. Logged out, you see the public view (empty until a site is made public). To manage
-sites, sign in at **http://localhost:5173/admin-login** with the password from `.dev.vars`. There's no sign-in link
-on the page on purpose; the owner types the address.
+Open **http://localhost:5173** for the public landing page and interactive sample dashboard. **Sign in** opens
+Google sign-in when configured, or the owner password form at `/login`. The existing `/admin-login` URL also works.
+Public site dashboards remain available at their direct `/site/<id>` URLs.
+
+### Google sign-in
+
+Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to your git-ignored `.dev.vars` for local development.
+Wrangler uses `.dev.vars` instead of `.env` when both exist. Keep `SESSION_SECRET` set as well.
+In the Google Cloud OAuth web client, register these authorized redirect URIs:
+
+- Local: `http://localhost:5173/api/auth/google/callback`
+- Production: `https://YOUR-HOST/api/auth/google/callback`
+
+For production, store the Google credentials as Worker secrets using `npx wrangler secret put GOOGLE_CLIENT_ID -c wrangler.production.jsonc`
+and `npx wrangler secret put GOOGLE_CLIENT_SECRET -c wrangler.production.jsonc`. Never prefix secrets with `VITE_`.
+Optionally set `ADMIN_EMAILS` to a comma-separated list of owner emails so those accounts inherit existing ownerless sites.
+Other Google accounts see only their own websites. Google sign-in does not require a payment: billing enforcement is
+disabled by default, and the landing page has no pricing or checkout.
+
+OAuth tests use mocked Google responses; a real sign-in also requires the redirect URI and consent screen to be configured in Google Cloud.
 
 The demo site is called Shipcrate. Run `npm run seed` any time to refresh its demo data.
 
@@ -319,13 +336,32 @@ One Stripe account selling for several of your sites? Point each site's webhook 
 skipped by sites it clearly isn't for (the buyer was only seen on another site, or a renewal from a customer who only
 paid on another site). To make it explicit, add `ml_site_id: '<SITE_ID>'` to the checkout's `metadata`.
 
+### Polar
+
+1. In Polar → Settings → Access Tokens, create an Organization Access Token with the `orders:read` and `refunds:read`
+   scopes (add `organizations:read` to show the organization's name) and paste it into the site settings under
+   Payments → Polar. Orders and refunds are pulled every 10 minutes. Sandbox tokens work too.
+2. Pass the visitor cookies as metadata when creating a checkout:
+
+```ts
+const jar = await cookies(); // next/headers
+await polar.checkouts.create({
+  // ...your existing options
+  metadata: { ml_visitor_id: jar.get('ml_vid')?.value ?? '', ml_session_id: jar.get('ml_sid')?.value ?? '' },
+});
+```
+
+Using Polar **Checkout Links**? The script puts the visitor in `reference_id` (unless you already set your own), and
+Polar copies it onto the order. Subscription renewals are credited to the visitor who first subscribed. Refunds are
+subtracted.
+
 ### How credit is given
 
 A payment goes to the paying visitor's last visit that came from a real source (last non-direct
 touch). So "clicked a tweet, came back directly 17 days later and paid" is credited to the tweet. If metadata is
 missing, Open Analytics tries, in order: the return page (`?payment_id=` / `?session_id=`), an earlier payment by the same customer
-(renewals), an email you `identify()`'d, and finally checkout timing (used only when exactly one visitor clicked a Dodo or
-Stripe checkout link in the 3 hours before the payment). The Journey tab shows how each payment was matched, and **Try
+(renewals), an email you `identify()`'d, and finally checkout timing (used only when exactly one visitor clicked a Dodo,
+Stripe or Polar checkout link in the 3 hours before the payment). The Journey tab shows how each payment was matched, and **Try
 matching again** re-runs this for older payments.
 Refunds are subtracted from revenue.
 
@@ -337,6 +373,24 @@ Any other provider can use the generic API (the key is in site settings):
 curl -X POST https://YOUR-HOST/api/v1/payments -H "Authorization: Bearer ml_..." -H "Content-Type: application/json" \
   -d '{"transaction_id":"txn_1","amount":29.99,"currency":"USD","visitor_id":"<ml_vid cookie>","email":"jane@acme.com"}'
 ```
+
+## Use it from AI assistants (MCP)
+
+Open Analytics is also an [MCP](https://modelcontextprotocol.io) server, so Claude, ChatGPT, Cursor and other AI tools
+can read your analytics and answer questions like *"Which sources made the most money this month?"* or *"Where do
+visitors drop off between /pricing and checkout?"*. On the websites page click **Connect AI** for copy-paste setup
+for each app. The server URL is `https://YOUR-HOST/mcp`.
+
+- **Claude (web/desktop)**: Settings → Connectors → *Add custom connector* → paste the URL → *Connect* → *Allow access*.
+- **ChatGPT**: Settings → Apps & Connectors → Advanced → turn on *Developer mode* → *Create* → paste the URL, OAuth.
+- **Claude Code**: `claude mcp add --transport http analytika https://YOUR-HOST/mcp`, then `/mcp` → *Authenticate*.
+- **Anything else**: create a *personal token* under Connect AI and send `Authorization: Bearer mlp_...`.
+
+Apps connect with OAuth (dynamic client registration and PKCE): you sign in and approve access, nothing to copy.
+Access is **read-only**. Every connected app and token is listed under Connect AI and can be disconnected, and
+**Sign out everywhere** disconnects them all. Tools: `list_sites`, `get_overview`, `get_breakdown`, `get_realtime`,
+`list_customers`, `list_visitors`, `get_visitor`, `list_funnels`, `get_funnel`, with the same periods and filters as
+the dashboard. Adapted from [Minilytics](https://github.com/surendrapandar/minilytics) (MIT).
 
 ## Accuracy notes
 
@@ -375,7 +429,7 @@ separately under Campaign, with its visitors and revenue.
 
 ### Which payment providers does it work with?
 
-Stripe (webhook), Dodo Payments (API key or webhook), and anything else through the payments API
+Stripe (webhook), Dodo Payments (API key or webhook), Polar (access token), and anything else through the payments API
 (`POST /api/v1/payments`). Subscription renewals and refunds are handled.
 
 ### Does it show traffic from ChatGPT and other AI assistants?

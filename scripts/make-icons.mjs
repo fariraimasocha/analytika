@@ -3,7 +3,8 @@
 import sharp from 'sharp';
 import { writeFileSync } from 'node:fs';
 
-const mark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#15171c"/><path d="M24.69 13.67A9 9 0 1 1 18.33 7.31" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/><circle cx="22.6" cy="9.4" r="2.6" fill="#8b9cff"/></svg>`;
+// Analytika mark: ascending bars with a cobalt insight on the tallest.
+const mark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#15171c"/><rect x="4.2" y="18.2" width="6" height="9" rx="2.4" fill="#ffffff"/><rect x="13" y="12.2" width="6" height="15" rx="2.4" fill="#ffffff"/><rect x="21.8" y="7.6" width="6" height="19.6" rx="2.4" fill="#ffffff"/><circle cx="24.8" cy="4" r="2.55" fill="#3f5ce6"/></svg>`;
 // iOS rounds corners itself, so the touch icon is a full square.
 const square = mark.replace('rx="8"', 'rx="0"');
 

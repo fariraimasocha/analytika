@@ -23,7 +23,19 @@ async function hmac(key: Uint8Array<ArrayBuffer>, data: string): Promise<ArrayBu
   return crypto.subtle.sign('HMAC', k, enc.encode(data));
 }
 
-function safeEqual(a: string, b: string): boolean {
+/** Hex SHA-256: how API tokens and OAuth codes are stored (mcp.ts, oauth.ts, tokens.ts). */
+export async function sha256Hex(value: string): Promise<string> {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** SHA-256 as unpadded base64url, the PKCE S256 code challenge of a verifier. */
+export async function pkceChallenge(verifier: string): Promise<string> {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  return btoa(String.fromCharCode(...d)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function safeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let r = 0;
   for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);

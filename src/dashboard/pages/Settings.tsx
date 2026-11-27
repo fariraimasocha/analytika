@@ -120,7 +120,7 @@ export function Settings({ siteId }: { siteId: string }) {
   }
 
   const set = (patch: Partial<Site>) => setForm({ ...form, ...patch });
-  const paymentsConnected = !!site && (!!site.dodo_webhook_secret || !!site.dodo_brand_id || !!site.stripe_webhook_secret);
+  const paymentsConnected = !!site && (!!site.dodo_webhook_secret || !!site.dodo_brand_id || !!site.stripe_webhook_secret || !!site.polar_api_connected);
 
   return (
     <Modal open side bare onClose={close}>
@@ -441,7 +441,7 @@ function DeleteSite({ site }: { site: Site }) {
   );
 }
 
-type Provider = 'dodo' | 'stripe' | 'api';
+type Provider = 'dodo' | 'stripe' | 'polar' | 'api';
 
 interface RevenueProps {
   site: Site;
@@ -457,20 +457,24 @@ interface RevenueProps {
 /** Revenue attribution: pick the payment provider, see only its setup. */
 function Revenue(props: RevenueProps) {
   const { site } = props;
-  const [provider, setProvider] = useState<Provider>(site.stripe_webhook_secret && !site.dodo_webhook_secret ? 'stripe' : 'dodo');
+  const dodoConnected = !!site.dodo_webhook_secret || !!site.dodo_brand_id;
+  const [provider, setProvider] = useState<Provider>(
+    dodoConnected ? 'dodo' : site.stripe_webhook_secret ? 'stripe' : site.polar_api_connected ? 'polar' : 'dodo',
+  );
   const tabs: { id: Provider; label: string; icon: ReactNode; connected?: boolean }[] = [
-    { id: 'dodo', label: 'Dodo Payments', icon: <Favicon domain="dodopayments.com" size={18} />, connected: !!site.dodo_webhook_secret || !!site.dodo_brand_id },
+    { id: 'dodo', label: 'Dodo Payments', icon: <Favicon domain="dodopayments.com" size={18} />, connected: dodoConnected },
     { id: 'stripe', label: 'Stripe', icon: <Favicon domain="stripe.com" size={18} />, connected: !!site.stripe_webhook_secret },
+    { id: 'polar', label: 'Polar', icon: <Favicon domain="polar.sh" size={18} />, connected: !!site.polar_api_connected },
     { id: 'api', label: 'Other / API', icon: <span className="font-mono text-xs text-stone-500">{'{ }'}</span> },
   ];
   return (
     <Section title="Payments" desc="Each payment is linked to the visitor who paid and to the source that brought them.">
-      <div className="mb-5 grid grid-cols-3 gap-2">
+      <div className="mb-5 grid grid-cols-2 gap-2">
         {tabs.map((t) => (
           <button
             key={t.id}
             onClick={() => setProvider(t.id)}
-            className={`relative flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
+            className={`relative flex min-w-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3 py-2.5 text-sm font-medium transition active:scale-[0.98] ${
               provider === t.id ? 'border-ink bg-stone-50 ring-1 ring-ink' : 'border-stone-200 text-stone-600 hover:bg-stone-50'
             }`}
           >
@@ -482,6 +486,7 @@ function Revenue(props: RevenueProps) {
       </div>
       {provider === 'dodo' && <DodoSetup {...props} />}
       {provider === 'stripe' && <StripeSetup {...props} />}
+      {provider === 'polar' && <PolarSetup {...props} />}
       {provider === 'api' && <ApiSetup {...props} />}
     </Section>
   );
@@ -690,6 +695,139 @@ function DodoApiConnect({ site, reload }: { site: Site; reload: () => Promise<vo
       {site.dodo_sync_error && <p className="mt-2 text-sm text-red-500">Last sync failed: {site.dodo_sync_error}</p>}
       <Note />
     </div>
+  );
+}
+
+/**
+ * Polar by Organization Access Token: paste it and the organization's orders and refunds are pulled every 10 minutes.
+ * A token belongs to one organization, so there's nothing to pick. Stored encrypted on the server, never sent back.
+ */
+function PolarSetup({ site, reload }: RevenueProps) {
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const run = async (what: string, fn: () => Promise<void>) => {
+    setBusy(what);
+    setNote(null);
+    try {
+      await fn();
+    } catch (e) {
+      setNote({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  };
+  type Synced = { payments?: number; refunds?: number; syncError?: string };
+  const synced = (r: Synced) =>
+    r.syncError
+      ? { ok: false, text: `Connected, but the first sync failed: ${r.syncError}` }
+      : {
+          ok: true,
+          text: `Pulled ${r.payments ?? 0} new payment${r.payments === 1 ? '' : 's'}${r.refunds ? ` and ${r.refunds} refund${r.refunds === 1 ? '' : 's'}` : ''}.`,
+        };
+  const Note = () => (note ? <p className={`mt-3 text-sm ${note.ok ? 'text-emerald-500' : 'text-red-500'}`}>{note.text}</p> : null);
+
+  return (
+    <>
+      {!site.polar_api_connected ? (
+        <div className="rounded-xl border border-stone-200 p-4">
+          <div className="font-medium">Connect with an access token</div>
+          <p className="mt-1 text-sm text-stone-500">
+            In Polar → <b>Settings → Access Tokens</b>, create an Organization Access Token for the organization that sells {site.domain}, with the{' '}
+            <b>orders:read</b> and <b>refunds:read</b> scopes (add <b>organizations:read</b> to see its name here), and paste it below. Orders are pulled every
+            10 minutes. Sandbox tokens work too. The token is stored encrypted and never shown again.
+          </p>
+          <form
+            className="mt-3 flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              run('connect', async () => {
+                const r = await api<Synced>(`/api/sites/${site.id}/polar/connect`, { method: 'POST', json: { apiKey: key } });
+                setKey('');
+                await reload();
+                setNote(synced(r));
+              });
+            }}
+          >
+            <input
+              className="input font-mono"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="polar_oat_…"
+              aria-label="Polar access token"
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+            />
+            <button className="btn-dark shrink-0" disabled={!key.trim() || busy === 'connect'}>
+              {busy === 'connect' ? 'Connecting…' : 'Connect'}
+            </button>
+          </form>
+          <Note />
+        </div>
+      ) : (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 font-medium">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              Connected to {site.polar_org_name ?? 'your Polar organization'}
+              {site.polar_api_mode === 'sandbox' && <span className="text-xs font-normal text-stone-500">sandbox</span>}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                className="btn py-1.5"
+                disabled={!!busy}
+                onClick={() =>
+                  run('sync', async () => {
+                    const r = await api<Synced>(`/api/sites/${site.id}/polar/sync`, { method: 'POST' });
+                    await reload();
+                    setNote(synced(r));
+                  })
+                }
+              >
+                {busy === 'sync' ? 'Syncing…' : 'Sync now'}
+              </button>
+              <button
+                className="btn py-1.5 text-red-500"
+                disabled={!!busy}
+                onClick={() => {
+                  if (!confirm('Disconnect Polar? Payments already pulled stay; new ones stop arriving until you connect again.')) return;
+                  run('disconnect', async () => (await api(`/api/sites/${site.id}/polar`, { method: 'DELETE' }), await reload()));
+                }}
+              >
+                Disconnect
+              </button>
+            </div>
+          </div>
+          <p className="mt-2 text-sm text-stone-500">
+            Payments since {site.polar_sync_from ? new Date(site.polar_sync_from).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
+            {' · '}
+            {site.polar_synced_at
+              ? `last synced ${fmtAgo(Date.now() - site.polar_synced_at) || 'just now'}${fmtAgo(Date.now() - site.polar_synced_at) ? ' ago' : ''}`
+              : 'not synced yet'}
+            {' · '}checks every 10 minutes
+          </p>
+          {site.polar_sync_error && <p className="mt-2 text-sm text-red-500">Last sync failed: {site.polar_sync_error}</p>}
+          <Note />
+        </div>
+      )}
+      <div className="mt-5">
+        <Steps>
+          <Step n={1} title="Pass the visitor to your checkout, so each payment is credited to where the buyer came from. Checkout links need nothing: the script tags them.">
+            <Code label="checkout.ts">{`const jar = await cookies(); // next/headers
+
+await polar.checkouts.create({
+  // ...your existing options
+  successUrl: 'https://${site.domain}/thanks',
+  metadata: {
+    ml_visitor_id: jar.get('ml_vid')?.value ?? '',
+    ml_session_id: jar.get('ml_sid')?.value ?? '',
+  },
+});`}</Code>
+          </Step>
+        </Steps>
+      </div>
+    </>
   );
 }
 

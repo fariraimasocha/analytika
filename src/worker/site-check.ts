@@ -266,13 +266,16 @@ export function siteCheckFindings(c: Omit<SiteCheck, 'findings'>, domain: string
     });
   }
   if (!c.sitemap.found) {
-    out.push({
-      id: 'no-sitemap',
-      tone: 'idea',
-      title: 'No sitemap found',
-      body: "Neither robots.txt nor /sitemap.xml points to one. A sitemap lists every page, so Google, Bing and AI search find the ones that aren't well linked. Most frameworks can generate it; then add its address to robots.txt.",
-      code: `# robots.txt\nSitemap: https://${domain}/sitemap.xml`,
-    });
+    // No response at all (robots.status null) means the site couldn't be reached, not that it has no sitemap.
+    if (c.robots.status !== null) {
+      out.push({
+        id: 'no-sitemap',
+        tone: 'idea',
+        title: 'No sitemap found',
+        body: "Neither robots.txt nor /sitemap.xml points to one. A sitemap lists every page, so Google, Bing and AI search find the ones that aren't well linked. Most frameworks can generate it; then add its address to robots.txt.",
+        code: `# robots.txt\nSitemap: https://${domain}/sitemap.xml`,
+      });
+    }
   } else if (tracking && c.sitemap.checked >= 20 && c.sitemap.days >= MIN_HISTORY_DAYS) {
     const share = (n: number) => n / c.sitemap.checked;
     const worst = share(c.sitemap.notGoogle) >= share(c.sitemap.notAi) ? { who: 'Google', n: c.sitemap.notGoogle } : { who: 'AI search', n: c.sitemap.notAi };

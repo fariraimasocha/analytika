@@ -37,6 +37,8 @@ describe('Search & AI to-do list', () => {
       { path: '/b', fetches: 40, ai_visitors: 3, search_visitors: 0, revenue: 0 },
       { path: '/c', fetches: 6, ai_visitors: 0, search_visitors: 2, revenue: 0 },
       { path: '/d', fetches: 2, ai_visitors: 0, search_visitors: 0, revenue: 0 },
+      { path: '/llms.txt', fetches: 90, ai_visitors: 0, search_visitors: 0, revenue: 0 },
+      { path: '/sitemap.xml', fetches: 80, ai_visitors: 0, search_visitors: 0, revenue: 0 },
     ];
     const f = findings(base({ pages })).find((x) => x.id === 'read-not-clicked')!;
     expect(f.pages?.map((p) => p.path)).toEqual(['/a', '/c']);
@@ -188,5 +190,8 @@ Sitemap: https://example.com/sitemap.xml`);
     expect(siteCheckFindings({ ...check, robots: { ...check.robots, blocked: [] }, sitemap: { ...check.sitemap, found: false } }, 'example.com', true)[0].code).toBe(
       '# robots.txt\nSitemap: https://example.com/sitemap.xml',
     );
+    // Site unreachable: say nothing about the sitemap rather than claim there is none.
+    const unreachable = { ...check, robots: { ...check.robots, found: false, status: null, blocked: [] }, sitemap: { ...check.sitemap, found: false } };
+    expect(siteCheckFindings(unreachable, 'example.com', true)).toEqual([]);
   });
 });

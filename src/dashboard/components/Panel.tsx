@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { usePref } from '../lib/prefs';
 import { qs, type BreakdownRow } from '../lib/api';
 import { useDash } from '../lib/context';
@@ -112,11 +112,11 @@ function Bars({ rows, dim, tab, sort, limit, onPick }: { rows: BreakdownRow[]; d
             className={`group relative flex h-9 items-center rounded-md ${tab.filter ? 'cursor-pointer' : ''}`}
             onClick={() => onPick?.(r)}
           >
-            <div className="absolute inset-0 flex">
-              <div className="rounded-l-md bg-visitorsSoft" style={{ width: `${vw}%`, minWidth: r.visitors ? 3 : 0 }} />
-              {rw > 0 && <div className="rounded-r-md bg-revenueSoft" style={{ width: `${rw}%` }} />}
+            <div className="oa-grow absolute inset-0 flex" style={{ '--i': i } as CSSProperties}>
+              <div className="rounded-l-md bg-visitorsSoft transition-[width] duration-500" style={{ width: `${vw}%`, minWidth: r.visitors ? 3 : 0 }} />
+              {rw > 0 && <div className="rounded-r-md bg-revenueSoft transition-[width] duration-500" style={{ width: `${rw}%` }} />}
             </div>
-            <div className="absolute inset-0 hidden rounded-md ring-1 ring-stone-300 group-hover:block" />
+            <div className="absolute inset-0 rounded-md opacity-0 ring-1 ring-stone-300 transition-opacity group-hover:opacity-100" />
             <div className="relative flex min-w-0 flex-1 items-center gap-2.5 px-2.5 text-sm">{renderLabel(dim, r)}</div>
             <div className="relative flex shrink-0 items-center gap-3 pr-2.5 text-sm font-medium">
               {r.revenue !== 0 && sort !== 'revenue' && <span className="num hidden font-normal text-stone-500 group-hover:inline">{money(r.revenue)}</span>}
@@ -129,7 +129,7 @@ function Bars({ rows, dim, tab, sort, limit, onPick }: { rows: BreakdownRow[]; d
               <Tip label="Revenue" value={money(r.revenue)} />
               <Tip label="Customers" value={String(r.customers)} />
               <Tip label="Conversion" value={r.visitors ? fmtPct(r.customers / r.visitors, 1) : '—'} />
-              {tab.filter && <div className="mt-1.5 text-stone-400">Click to filter by this</div>}
+              {tab.filter && <div className="mt-1.5 text-stone-500">Click to filter by this</div>}
             </div>
           </div>
         );
@@ -161,25 +161,37 @@ export function Panel({ tabs }: { tabs: TabDef[] }) {
     addFilter(tab.filter, r.label ?? '');
   };
 
+  // The underline slides under the picked tab: measured from the buttons, so labels of any length work.
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const [bar, setBar] = useState({ left: 0, width: 0 });
+  useLayoutEffect(() => {
+    const el = tabsRef.current?.querySelector<HTMLElement>(`[data-dim="${CSS.escape(active)}"]`);
+    if (el) setBar({ left: el.offsetLeft + 10, width: el.offsetWidth - 20 });
+  }, [active]);
+
   const filtered = (data ?? []).filter((r) => !search || (r.label ?? '').toLowerCase().includes(search.toLowerCase()));
 
   return (
     <div className="card flex min-h-[500px] flex-col">
       <div className="flex items-end justify-between gap-2 border-b border-stone-200 px-3">
-        <div className="-mb-px flex overflow-x-auto" role="tablist">
+        <div ref={tabsRef} className="relative -mb-px flex min-w-0 overflow-x-auto" role="tablist">
           {tabs.map((t) => (
             <button
               key={t.dim}
+              data-dim={t.dim}
               role="tab"
               aria-selected={t.dim === active}
-              className={`whitespace-nowrap border-b-2 px-2.5 pb-2.5 pt-3 text-sm transition-colors ${
-                t.dim === active ? 'border-ink font-medium text-ink' : 'border-transparent text-stone-500 hover:text-ink'
-              }`}
+              className={`whitespace-nowrap px-2.5 pb-2.5 pt-3 text-sm transition-colors ${t.dim === active ? 'font-medium text-ink' : 'text-stone-500 hover:text-ink'}`}
               onClick={() => setActive(t.dim)}
             >
               {t.label}
             </button>
           ))}
+          <span
+            aria-hidden="true"
+            className="oa-indicator absolute bottom-0 left-0 h-0.5 rounded-full bg-ink"
+            style={{ width: bar.width, transform: `translateX(${bar.left}px)` }}
+          />
         </div>
         <button
           className="mb-1.5 flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-stone-500 hover:bg-stone-100 hover:text-ink"
@@ -191,7 +203,7 @@ export function Panel({ tabs }: { tabs: TabDef[] }) {
       </div>
       <div className={`flex-1 p-2 ${loading && !data ? 'animate-pulse' : ''}`}>
         {error && <p className="p-3 text-sm text-red-600">{error}</p>}
-        {data && data.length === 0 && <p className="px-3 py-10 text-center text-sm text-stone-400">Nothing yet for these dates.</p>}
+        {data && data.length === 0 && <p className="px-3 py-10 text-center text-sm text-stone-500">Nothing yet for these dates.</p>}
         {data && <Bars rows={data} dim={active} tab={tab} sort={sort} limit={10} onPick={pick} />}
       </div>
       {data && data.length > 10 && (

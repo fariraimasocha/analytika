@@ -10,6 +10,10 @@ import { convertStoredPayments } from './fx';
 import { insights } from './insights';
 import { siteCheck } from './site-check';
 import { defaultSyncFrom, DodoError, listBrands, modeOfKey, storedKey, syncAllDodo, syncDodo } from './dodo';
+import { checkToken, PolarError, syncAllPolar, syncPolar } from './polar';
+import { mcpOther, mcpPost } from './mcp';
+import { authorizePage, authorizeSubmit, authServerMetadata, protectedResourceMetadata, registerClient, revoke, token } from './oauth';
+import { createPersonalToken, listTokens, revokeGrant } from './tokens';
 import { handleDodoWebhook, handleGoalApi, handlePaymentApi, handleStripeWebhook, learnDodoProducts, rematchPayments } from './payments';
 import { rememberOwnerDevice } from './owner';
 import { CSP } from './security';
@@ -39,14 +43,15 @@ app.use('*', async (c, next) => {
   await next();
   c.header('X-Content-Type-Options', 'nosniff');
   c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
-  if (c.req.path.startsWith('/api/')) {
+  if (c.req.path.startsWith('/api/') || c.req.path === '/mcp') {
     // Stats, settings and secrets must never sit in a shared or browser cache.
     if (c.req.path !== '/api/event' && !c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'no-store');
   } else {
     // Pages: the strict policy above, no framing (clickjacking), no access to camera, location and the like,
     // and a window of its own that pages it opens can't reach back into.
     c.header('X-Frame-Options', 'DENY');
-    c.header('Content-Security-Policy', CSP);
+    // The OAuth consent pages set their own (oauth.ts).
+    if (!c.res.headers.has('Content-Security-Policy')) c.header('Content-Security-Policy', CSP);
     c.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()');
     c.header('Cross-Origin-Opener-Policy', 'same-origin');
     if (new URL(c.req.url).protocol === 'https:') c.header('Strict-Transport-Security', 'max-age=31536000');
@@ -83,6 +88,45 @@ app.use('/api/v1/*', async (c, next) =>
 app.post('/api/v1/payments', handlePaymentApi);
 app.post('/api/v1/goals', handleGoalApi);
 app.post('/api/v1/crawls', handleCrawlApi);
+
+// ---------- AI assistants: MCP server + the OAuth flow that hands out its tokens (mcp.ts, oauth.ts, tokens.ts)
+// Bearer tokens only (no cookies), so any origin may call these: browser-based MCP clients need CORS.
+
+const aiCors = cors({
+  origin: '*',
+  allowMethods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+  allowHeaders: ['Authorization', 'Content-Type', 'Mcp-Protocol-Version', 'Mcp-Session-Id', 'Last-Event-ID'],
+  exposeHeaders: ['WWW-Authenticate', 'Mcp-Session-Id', 'Mcp-Protocol-Version'],
+  maxAge: 86400,
+});
+app.use('/mcp', aiCors);
+app.use('/.well-known/*', aiCors);
+for (const p of ['/oauth/token', '/oauth/register', '/oauth/revoke']) app.use(p, aiCors);
+// Anyone can call these without signing in, so they share the API's per-IP limit.
+for (const p of ['/mcp', '/oauth/token', '/oauth/register']) {
+  app.use(p, async (c, next) => (c.req.method !== 'OPTIONS' && (await overLimit(c.env.API_LIMIT, c, 'ai')) ? c.json({ error: 'Too many requests' }, 429) : next()));
+}
+
+app.post('/mcp', mcpPost);
+app.on(['GET', 'DELETE', 'PUT', 'PATCH'], '/mcp', mcpOther);
+// Some clients append the resource path to the well-known URLs (RFC 9728 / RFC 8414 path forms).
+app.get('/.well-known/oauth-protected-resource', protectedResourceMetadata);
+app.get('/.well-known/oauth-protected-resource/mcp', protectedResourceMetadata);
+app.get('/.well-known/oauth-authorization-server', authServerMetadata);
+app.get('/.well-known/oauth-authorization-server/mcp', authServerMetadata);
+app.get('/.well-known/openid-configuration', authServerMetadata);
+app.post('/oauth/register', registerClient);
+app.get('/oauth/authorize', authorizePage);
+app.post('/oauth/authorize', authorizeSubmit);
+app.post('/oauth/token', token);
+app.post('/oauth/revoke', revoke);
+
+// Personal tokens and connected apps, managed from the dashboard.
+app.use('/api/tokens', requireUser);
+app.use('/api/tokens/*', requireUser);
+app.get('/api/tokens', listTokens);
+app.post('/api/tokens', createPersonalToken);
+app.delete('/api/tokens/:id', revokeGrant);
 
 // ---------- login
 
@@ -276,12 +320,13 @@ function validTimezone(tz: string) {
 }
 
 const mask = (secret: string | null | undefined) => (secret ? '••••••••' : null);
-/** A site as the owner's browser sees it: secrets masked, the stored Dodo API key left out entirely. */
-const publicSite = ({ dodo_api_key, ...s }: Site) => ({
+/** A site as the owner's browser sees it: secrets masked, the stored Dodo and Polar keys left out entirely. */
+const publicSite = ({ dodo_api_key, polar_api_key, ...s }: Site) => ({
   ...s,
   dodo_webhook_secret: mask(s.dodo_webhook_secret),
   stripe_webhook_secret: mask(s.stripe_webhook_secret),
   dodo_api_connected: !!dodo_api_key,
+  polar_api_connected: !!polar_api_key,
 });
 
 app.get('/api/sites', async (c) => {
@@ -476,6 +521,57 @@ app.post('/api/sites/:id/dodo/sync', async (c) => {
 app.delete('/api/sites/:id/dodo', async (c) => {
   await c.env.DB.prepare(
     'UPDATE sites SET dodo_api_key = NULL, dodo_api_mode = NULL, dodo_brand_id = NULL, dodo_brand_name = NULL, dodo_synced_at = NULL, dodo_sync_error = NULL WHERE id = ?',
+  )
+    .bind(c.get('site').id)
+    .run();
+  forgetSite(c.get('site').id);
+  return c.json({ ok: true });
+});
+
+// ---------- Polar through its API (polar.ts): connect a token, sync
+
+const polarError = (c: Context<AppEnv>, e: unknown) =>
+  c.json({ error: (e as Error).message }, e instanceof PolarError && e.status >= 400 && e.status < 500 ? 400 : 502);
+
+/** Check a pasted token against Polar, keep it encrypted, then pull the organization's orders straight away. */
+app.post('/api/sites/:id/polar/connect', async (c) => {
+  const site = c.get('site');
+  const { apiKey } = await c.req.json<{ apiKey?: string }>().catch(() => ({ apiKey: undefined }));
+  const key = typeof apiKey === 'string' ? apiKey.trim() : '';
+  if (!key || key.length > 500 || /\s/.test(key)) return c.json({ error: 'Paste an Organization Access Token from Polar (Settings → Access Tokens).' }, 400);
+  let checked;
+  try {
+    checked = await checkToken(c.env, key);
+  } catch (e) {
+    return polarError(c, e);
+  }
+  await c.env.DB.prepare(
+    `UPDATE sites SET polar_api_key = ?, polar_api_mode = ?, polar_org_name = ?, polar_synced_at = NULL, polar_sync_error = NULL,
+       polar_sync_from = COALESCE(polar_sync_from, ?) WHERE id = ?`,
+  )
+    .bind(await encryptSecret(c.env.SESSION_SECRET, key), checked.mode, checked.orgName, await defaultSyncFrom(c.env, site), site.id)
+    .run();
+  forgetSite(site.id);
+  const fresh = await c.env.DB.prepare('SELECT * FROM sites WHERE id = ?').bind(site.id).first<Site>();
+  try {
+    return c.json({ ok: true, mode: checked.mode, ...(await syncPolar(c.env, fresh!, { late: true })) });
+  } catch (e) {
+    return c.json({ ok: true, mode: checked.mode, syncError: (e as Error).message });
+  }
+});
+
+app.post('/api/sites/:id/polar/sync', async (c) => {
+  try {
+    return c.json(await syncPolar(c.env, c.get('site'), { late: true }));
+  } catch (e) {
+    return polarError(c, e);
+  }
+});
+
+/** Forget the token. Payments already pulled stay. */
+app.delete('/api/sites/:id/polar', async (c) => {
+  await c.env.DB.prepare(
+    'UPDATE sites SET polar_api_key = NULL, polar_api_mode = NULL, polar_org_name = NULL, polar_synced_at = NULL, polar_sync_error = NULL WHERE id = ?',
   )
     .bind(c.get('site').id)
     .run();
@@ -688,27 +784,27 @@ app.get('/api/public/sites/:id/realtime', async (c) => {
 app.all('/api/*', (c) => c.json({ error: 'not found' }, 404));
 
 // Static files are served before the Worker runs. What reaches here is a client-side route, or a page that doesn't exist.
-const APP_PAGES = /^\/(admin-login|billing(\/.*)?|site\/[\w-]+(\/settings|\/live)?\/?)$/;
+const APP_PAGES = /^\/(login|admin-login|site\/[\w-]+(\/settings|\/live)?\/?)$/;
 
 app.all('*', async (c) => {
   const path = new URL(c.req.url).pathname;
   const index = await c.env.ASSETS.fetch(new URL('/', c.req.url));
   const headers = new Headers(index.headers);
   // A private dashboard: nothing here should be in search results.
-  headers.set('X-Robots-Tag', 'noindex');
-  const status = APP_PAGES.test(path) ? 200 : 404;
+  headers.set('X-Robots-Tag', path === '/' ? 'index, follow' : 'noindex');
+  const status = path === '/' || APP_PAGES.test(path) ? 200 : 404;
   return new Response(index.body, { status, headers });
 });
 
 export default {
   fetch: app.fetch,
   // Every minute (wrangler.jsonc): a step of any running history import; every tenth minute, also pull new Dodo
-  // payments (including ones that took days to go through), convert any payment still in a foreign currency, and
+  // and Polar payments (including ones that took days to go through), convert any payment still in a foreign currency, and
   // drop old crawler rows.
   async scheduled(controller: ScheduledController, env: AppEnv['Bindings'], ctx: ExecutionContext) {
     ctx.waitUntil(runPendingImports(env).catch(() => {}));
     if (new Date(controller.scheduledTime).getUTCMinutes() % 10 === 0) {
-      ctx.waitUntil(syncAllDodo(env).then(() => convertStoredPayments(env.DB)).catch(() => {}));
+      ctx.waitUntil(Promise.allSettled([syncAllDodo(env), syncAllPolar(env)]).then(() => convertStoredPayments(env.DB)).catch(() => {}));
       ctx.waitUntil(env.DB.prepare('DELETE FROM crawls WHERE ts < ?').bind(Date.now() - CRAWL_RETENTION_MS).run());
     }
   },

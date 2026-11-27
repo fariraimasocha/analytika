@@ -194,6 +194,12 @@ export const LogOutIcon = ({ size }: { size?: number }) => (
     <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4" />
   </Line>
 );
+/** Connect AI (MCP): a spark, for "an assistant can read this". */
+export const SparkIcon = ({ size }: { size?: number }) => (
+  <Line size={size}>
+    <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.5 2.5M15.2 15.2l2.5 2.5M6.3 17.7l2.5-2.5M15.2 8.8l2.5-2.5" />
+  </Line>
+);
 export const CheckIcon = ({ size }: { size?: number }) => (
   <Line size={size} strokeWidth={2.2}>
     <path d="m5 12.5 4.5 4.5L19 7.5" />

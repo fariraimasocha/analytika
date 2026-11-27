@@ -348,7 +348,7 @@ function Journey({ search }: { search: string }) {
                     os={r.os}
                     browser={r.browser}
                     badge={
-                      <span className="rounded-md border border-revenue/30 bg-revenueSoft/50 px-1.5 py-0.5 text-xs text-revenue">
+                      <span className="rounded-md border border-revenue/30 bg-revenueSoft/50 px-1.5 py-0.5 text-xs text-revenueInk">
                         {r.renewal ? 'Returning' : 'Customer'}
                       </span>
                     }
@@ -425,7 +425,7 @@ function Users({ search }: { search: string }) {
                     device={r.device}
                     os={r.os}
                     browser={r.browser}
-                    badge={r.spent > 0 ? <span className="rounded-md border border-revenue/30 bg-revenueSoft/50 px-1.5 py-0.5 text-xs text-revenue">Customer</span> : null}
+                    badge={r.spent > 0 ? <span className="rounded-md border border-revenue/30 bg-revenueSoft/50 px-1.5 py-0.5 text-xs text-revenueInk">Customer</span> : null}
                   />
                 </td>
                 <td className="py-3">

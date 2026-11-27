@@ -1,2 +1,8 @@
 ADMIN_PASSWORD=change-me
 SESSION_SECRET=any-long-random-string
+
+# Optional: enable Google sign-in and separate user accounts (no payment required).
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+# Comma-separated owner emails; these accounts inherit existing ownerless sites.
+ADMIN_EMAILS=

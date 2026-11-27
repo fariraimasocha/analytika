@@ -83,11 +83,11 @@ function Change({ now, before, covered }: { now: number; before: number; covered
   // Before tracking started, "before" is just missing data, not a lower number.
   if (!covered || before < 5) return null;
   const pct = Math.round(((now - before) / before) * 100);
-  if (!pct) return <span className="text-xs text-stone-400">same as before</span>;
+  if (!pct) return <span className="text-xs text-stone-500">Same as before</span>;
   return (
-    <span className={`num text-xs font-medium ${pct > 0 ? 'text-emerald-800' : 'text-red-600'}`}>
-      {pct > 0 ? '+' : ''}
-      {pct}% vs before
+    <span className={`num text-xs font-medium ${pct > 0 ? 'text-emerald-800' : 'text-red-600'}`} title="Compared with the period before">
+      {pct > 0 ? '+' : '−'}
+      {Math.abs(pct)}% vs before
     </span>
   );
 }
@@ -113,20 +113,36 @@ export function SearchInsights() {
   const { site, base, q, reloadKey, money } = useDash();
   const color = useChartColors();
   const lines = LINE_COLORS[color.theme];
-  const { data, loading } = useApi<Insights>(`${base}/${site.id}/insights?${qs({ ...q, filters: {} })}`, reloadKey);
+  const [retries, setRetries] = useState(0);
+  const { data, loading, error } = useApi<Insights>(`${base}/${site.id}/insights?${qs({ ...q, filters: {} })}`, reloadKey + retries);
   const [allPages, setAllPages] = useState(false);
   // robots.txt and the sitemap are fetched from the site, which takes a few seconds: loaded on its own.
   const check = useApi<SiteCheck>(`${base}/${site.id}/site-check`, reloadKey);
   const [rechecking, setRechecking] = useState(false);
+  const [recheckError, setRecheckError] = useState<string | null>(null);
   const recheck = async () => {
     setRechecking(true);
+    setRecheckError(null);
     try {
       check.setData(await api<SiteCheck>(`${base}/${site.id}/site-check`, { method: 'POST' }));
+    } catch (e) {
+      // The last result stays on screen; say the new check failed.
+      setRecheckError((e as Error).message);
     } finally {
       setRechecking(false);
     }
   };
 
+  if (!data && error && !loading) {
+    return (
+      <div className="card mt-5 px-4 py-10 text-center text-sm text-stone-500">
+        Couldn't load Search & AI: {error}
+        <button className="btn ml-3" onClick={() => setRetries((n) => n + 1)}>
+          Try again
+        </button>
+      </div>
+    );
+  }
   if (!data) return <div className={`mt-5 h-[480px] rounded-xl bg-stone-100 ${loading ? 'animate-pulse' : ''}`} />;
   const { ai, search } = data.totals;
   const g = data.granularity;
@@ -143,6 +159,9 @@ export function SearchInsights() {
 
   return (
     <div className="mt-5 space-y-3">
+      {Object.keys(q.filters).length > 0 && (
+        <p className="text-sm text-stone-500">Filters don't apply here: these numbers cover every visitor in the dates you picked.</p>
+      )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile
           label="From AI assistants"
@@ -159,18 +178,21 @@ export function SearchInsights() {
         <Tile
           label="Pages read by AI"
           value={data.crawls.tracking === 'none' ? '–' : fmtNumber(data.crawls.answers)}
-          sub={<span className="text-xs text-stone-400">{data.crawls.tracking === 'none' ? 'not tracked yet' : 'to answer someone'}</span>}
+          sub={<span className="text-xs text-stone-500">{data.crawls.tracking === 'none' ? 'not tracked yet' : 'to answer someone'}</span>}
         />
         <Tile
           label="Revenue from AI & search"
           value={money(ai.revenue + search.revenue, true)}
-          sub={<span className="text-xs text-stone-400">{ai.revenue ? `${money(ai.revenue, true)} from AI` : ' '}</span>}
+          sub={<span className="text-xs text-stone-500">{ai.revenue ? `${money(ai.revenue, true)} from AI` : ' '}</span>}
         />
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section className="card">
-          <h2 className="border-b border-stone-200 px-4 py-3 text-sm font-semibold">What to do</h2>
+          <div className="border-b border-stone-200 px-4 py-3">
+            <h2 className="text-sm font-semibold">What to do</h2>
+            <p className="mt-0.5 text-xs text-stone-500">Worked out from your data. An item goes away once the data shows it's fixed.</p>
+          </div>
           <ul className="divide-y divide-stone-100">
             {todo.map((f) => (
               <li key={f.id} className="px-4 py-4">
@@ -225,7 +247,7 @@ export function SearchInsights() {
                     <SourceIcon source={s.source} size={18} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{s.source}</span>
-                      <span className="block text-xs text-stone-400">{s.channel === 'AI' ? 'AI assistant' : 'Search engine'}</span>
+                      <span className="block text-xs text-stone-500">{s.channel === 'AI' ? 'AI assistant' : 'Search engine'}</span>
                     </span>
                     <span className="text-right">
                       <span className="num block text-sm font-semibold">{fmtNumber(s.visitors)}</span>
@@ -235,7 +257,7 @@ export function SearchInsights() {
                 ))}
               </ul>
             ) : (
-              <p className="px-4 py-10 text-center text-sm text-stone-400">No visitors from AI or search in these dates.</p>
+              <p className="px-4 py-10 text-center text-sm text-stone-500">No visitors from AI or search in these dates.</p>
             )}
           </section>
 
@@ -273,14 +295,14 @@ export function SearchInsights() {
           <section className="card">
             <div className="flex items-center justify-between gap-2 border-b border-stone-200 px-4 py-3">
               <h2 className="text-sm font-semibold">robots.txt and sitemap</h2>
-              {check.data && (
+              {(check.data || check.error) && (
                 <button className="btn-ghost -my-1 text-xs" onClick={recheck} disabled={rechecking}>
                   {rechecking ? 'Checking…' : 'Check again'}
                 </button>
               )}
             </div>
             {!check.data ? (
-              <p className={`px-4 py-6 text-sm text-stone-400 ${check.loading ? 'animate-pulse' : ''}`}>
+              <p className={`px-4 py-6 text-sm text-stone-500 ${check.loading ? 'animate-pulse' : ''}`}>
                 {check.error ? `Couldn't check: ${check.error}` : `Reading ${data.site.domain}/robots.txt and sitemap…`}
               </p>
             ) : (
@@ -300,26 +322,34 @@ export function SearchInsights() {
                 <div>
                   <dt className="text-xs text-stone-500">Sitemap</dt>
                   <dd className="mt-0.5">
-                    {!check.data.sitemap.found ? (
-                      'None found'
-                    ) : (
-                      <>
-                        {check.data.sitemap.atLeast ? 'About ' : ''}
-                        {fmtNumber(check.data.sitemap.total)} pages
-                        {check.data.sitemap.checked > 0 && check.data.sitemap.days > 0 && (
-                          <span className="mt-1 block text-xs leading-relaxed text-stone-500">
-                            Of {check.data.sitemap.checked < check.data.sitemap.total ? `a sample of ${fmtNumber(check.data.sitemap.checked)}` : 'them'}, read
-                            in the last {check.data.sitemap.days} days by Google:{' '}
-                            {rate(check.data.sitemap.checked - check.data.sitemap.notGoogle, check.data.sitemap.checked)}, by AI search:{' '}
-                            {rate(check.data.sitemap.checked - check.data.sitemap.notAi, check.data.sitemap.checked)}
-                            {check.data.sitemap.days < 14 ? '. Crawlers revisit most pages over a few weeks, so this fills in with time.' : ''}
-                          </span>
-                        )}
-                      </>
-                    )}
+                    {check.data.sitemap.found
+                      ? `${check.data.sitemap.atLeast ? 'About ' : ''}${fmtNumber(check.data.sitemap.total)} pages`
+                      : check.data.robots.status === null
+                        ? "Couldn't reach the site"
+                        : 'None found'}
                   </dd>
                 </div>
-                <p className="text-xs text-stone-400">
+                {check.data.sitemap.found && check.data.sitemap.checked > 0 && check.data.sitemap.days > 0 && (
+                  <div>
+                    <dt className="text-xs text-stone-500">
+                      Read in the last {check.data.sitemap.days} days
+                      {check.data.sitemap.checked < check.data.sitemap.total ? ` (sample of ${fmtNumber(check.data.sitemap.checked)})` : ''}
+                    </dt>
+                    <dd className="mt-1 space-y-0.5">
+                      <span className="flex justify-between">
+                        By Google <span className="num">{rate(check.data.sitemap.checked - check.data.sitemap.notGoogle, check.data.sitemap.checked)}</span>
+                      </span>
+                      <span className="flex justify-between">
+                        By AI search <span className="num">{rate(check.data.sitemap.checked - check.data.sitemap.notAi, check.data.sitemap.checked)}</span>
+                      </span>
+                    </dd>
+                    {check.data.sitemap.days < 14 && (
+                      <p className="mt-1 text-xs leading-relaxed text-stone-500">Crawlers revisit most pages over a few weeks, so this fills in with time.</p>
+                    )}
+                  </div>
+                )}
+                {recheckError && <p className="text-xs text-red-600">Couldn't check again: {recheckError}</p>}
+                <p className="text-xs text-stone-500">
                   Checked {new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' }).format(check.data.checked_at)}
                 </p>
               </dl>

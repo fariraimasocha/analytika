@@ -406,7 +406,7 @@ function Row({ label, value, mono }: { label: string; value: string; mono?: bool
 function Stat({ value, label, accent }: { value: string; label: string; accent?: boolean }) {
   return (
     <div className="rounded-lg border border-stone-200 bg-surface px-2 py-3">
-      <div className={`num truncate text-lg font-semibold leading-tight ${accent ? 'text-revenue' : ''}`}>{value}</div>
+      <div className={`num truncate text-lg font-semibold leading-tight ${accent ? 'text-revenueInk' : ''}`}>{value}</div>
       <div className="mt-0.5 text-[11px] text-stone-500">{label}</div>
     </div>
   );

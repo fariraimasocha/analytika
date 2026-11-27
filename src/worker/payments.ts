@@ -107,7 +107,7 @@ const TIMING_WINDOW_MS = 3 * 3_600_000;
 const MIN = 60_000;
 
 /**
- * Last resort when nothing identifies the buyer: look at who clicked a Dodo/Stripe checkout link (or a checkout goal)
+ * Last resort when nothing identifies the buyer: look at who clicked a Dodo/Stripe/Polar checkout link (or a checkout goal)
  * in the 3 hours before the payment. The strongest sign is coming back to the site right after paying
  * (Dodo and Stripe redirect buyers to your return page); people who clicked Buy and gave up don't.
  * Only ever picks a visitor when the evidence points to exactly one person.
@@ -117,7 +117,7 @@ async function matchByTiming(db: D1Database, site: Site, p: PaymentInput): Promi
     .prepare(
       `SELECT e.visitor_id, MAX(e.ts) AS last_click FROM events e
        WHERE e.site_id = ? AND e.ts BETWEEN ? AND ?
-         AND ((e.type = 'outbound' AND (e.name LIKE '%dodopayments.com%' OR e.name LIKE '%buy.stripe.com%' OR e.name LIKE '%checkout.stripe.com%'))
+         AND ((e.type = 'outbound' AND (e.name LIKE '%dodopayments.com%' OR e.name LIKE '%buy.stripe.com%' OR e.name LIKE '%checkout.stripe.com%' OR e.name LIKE '%polar.sh%polar_c%'))
               OR (e.type = 'goal' AND (e.name LIKE '%checkout%' OR e.name LIKE '%buy%' OR e.name LIKE '%purchase%')))
          AND NOT EXISTS (SELECT 1 FROM payments o WHERE o.site_id = e.site_id AND o.visitor_id = e.visitor_id
                          AND o.kind = 'payment' AND o.id != ? AND o.ts BETWEEN ? AND ?)
