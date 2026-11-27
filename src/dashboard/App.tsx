@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import { api, type Me } from './lib/api';
 import { BRAND } from './lib/brand';
 import { Landing } from './pages/Landing';
+import { Account } from './pages/Account';
 import { Dashboard } from './pages/Dashboard';
 import { LivePage } from './pages/Live';
 import { Login } from './pages/Login';
@@ -31,7 +32,7 @@ const HOME_TITLE = BRAND;
 const HOME_DESCRIPTION = `${BRAND}: visitors, sources and revenue for your websites.`;
 /** Retain the owner's existing sign-in URL alongside /login. */
 export const ADMIN_LOGIN = '/admin-login';
-const APP_PAGE = /^\/(login|admin-login|site\/[\w-]+(\/settings|\/live|\/search)?\/?)$/;
+const APP_PAGE = /^\/(login|admin-login|account|site\/[\w-]+(\/settings|\/live|\/search)?\/?)$/;
 const LIVE_PAGE = /^\/site\/([\w-]+)\/live\/?$/;
 
 function setTag(selector: string, create: () => HTMLElement, attr: string, value: string) {
@@ -144,7 +145,9 @@ export function App() {
     const search = /^\/site\/([\w-]+)\/search\/?$/.exec(path);
     // The dashboard stays mounted while its settings panel opens and closes over it, and between its tabs.
     const dashboardId = settings?.[1] ?? site?.[1] ?? search?.[1];
-    page = live ? (
+    page = /^\/account\/?$/.test(path) ? (
+      <Account />
+    ) : live ? (
       <LivePage key={path} siteId={live[1]} readOnly={false} />
     ) : dashboardId ? (
       <>

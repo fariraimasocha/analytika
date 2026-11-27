@@ -5,6 +5,7 @@ import { CodeBlock as Code, CopyField } from './CodeBlock';
 import { Modal } from './Modal';
 
 const SLUG = BRAND.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'analytics';
+const TOKEN_VAR = `${SLUG.toUpperCase().replace(/-/g, '_')}_TOKEN`;
 
 interface Grant {
   id: string;
@@ -14,7 +15,7 @@ interface Grant {
   last_used_at: number | null;
 }
 
-const CLIENTS = ['Claude', 'ChatGPT', 'Claude Code', 'Cursor', 'Other'] as const;
+const CLIENTS = ['Claude', 'ChatGPT', 'Claude Code', 'Codex', 'Cursor', 'Other'] as const;
 type Client = (typeof CLIENTS)[number];
 
 const EXAMPLES = [
@@ -76,7 +77,7 @@ export function ConnectAI({ open, onClose }: { open: boolean; onClose: () => voi
   return (
     <Modal open={open} onClose={onClose} title="Connect AI" width="max-w-2xl">
       <p className="text-sm text-stone-600">
-        Ask Claude, ChatGPT or Cursor about your traffic and revenue in plain words. They get <strong>read-only</strong> access to every website in this
+        Ask Claude, ChatGPT, Codex or Cursor about your traffic and revenue in plain words. They get <strong>read-only</strong> access to every website in this
         account, and can't change or delete anything.
       </p>
 
@@ -125,6 +126,20 @@ export function ConnectAI({ open, onClose }: { open: boolean; onClose: () => voi
             <Code label="terminal">{`claude mcp add --transport http ${SLUG} ${url}`}</Code>
             <p>Or skip the browser step with a personal token (create one below):</p>
             <Code label="terminal">{`claude mcp add --transport http ${SLUG} ${url} --header "Authorization: Bearer ${token}"`}</Code>
+          </>
+        )}
+        {client === 'Codex' && (
+          <>
+            <p>Run these in your terminal. The second opens your browser to approve access:</p>
+            <Code label="terminal">{`codex mcp add ${SLUG} --url ${url}
+codex mcp login ${SLUG}`}</Code>
+            <p>
+              Or use a personal token (create one below): put it in <code className="rounded bg-stone-100 px-1">{TOKEN_VAR}</code> and add this to{' '}
+              <code className="rounded bg-stone-100 px-1">~/.codex/config.toml</code>:
+            </p>
+            <Code label="config.toml">{`[mcp_servers.${SLUG}]
+url = "${url}"
+bearer_token_env_var = "${TOKEN_VAR}"`}</Code>
           </>
         )}
         {client === 'Cursor' && (

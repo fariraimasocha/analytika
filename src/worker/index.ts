@@ -836,7 +836,7 @@ app.get('/api/public/sites/:id/realtime', async (c) => {
 app.all('/api/*', (c) => c.json({ error: 'not found' }, 404));
 
 // Static files are served before the Worker runs. What reaches here is a client-side route, or a page that doesn't exist.
-const APP_PAGES = /^\/(login|admin-login|site\/[\w-]+(\/settings|\/live)?\/?)$/;
+const APP_PAGES = /^\/(login|admin-login|account|site\/[\w-]+(\/settings|\/live|\/search)?\/?)$/;
 
 app.all('*', async (c) => {
   const path = new URL(c.req.url).pathname;

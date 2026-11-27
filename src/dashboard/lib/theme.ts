@@ -19,7 +19,7 @@ function saved(): Theme | null {
 function apply(theme: Theme) {
   document.documentElement.setAttribute('data-theme', theme);
   // The browser's own UI (the address bar on phones) follows the page.
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0e1014' : '#f5f6f8');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#1f2020' : '#f5f6f8');
   window.dispatchEvent(new Event(EVENT));
 }
 

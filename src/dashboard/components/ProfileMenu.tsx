@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { useMe } from '../App';
+import { navigate, useMe } from '../App';
 import { api } from '../lib/api';
 import { LogOutIcon } from './Icons';
 
-const GOOGLE_GUIDE = 'https://github.com/fariraimasocha/analytika#google-sign-in';
+const UserIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4 21a8 8 0 0 1 16 0" />
+  </svg>
+);
 
 /** Who's signed in, how, and the ways out: sign out here or on every device. */
 export function ProfileMenu() {
@@ -56,28 +61,16 @@ export function ProfileMenu() {
             </div>
           </div>
 
-          <div className="mx-1 my-1 rounded-lg border border-stone-200 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-2 font-medium">
-                <img src="/google.svg" width="16" height="16" alt="" /> Google
+          <div className="border-t border-stone-100 pt-1">
+            <button role="menuitem" className="flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left hover:bg-stone-100" onClick={() => navigate('/account')}>
+              <span className="flex items-center gap-2.5">
+                <UserIcon /> Account
               </span>
-              {me.hosted ? (
-                <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-                  <span className="h-1.5 w-1.5 rounded-full bg-live" /> Connected
-                </span>
-              ) : (
-                <span className="text-xs text-stone-500">Not set up</span>
-              )}
-            </div>
-            {!me.hosted && (
-              <p className="mt-2 text-xs leading-relaxed text-stone-500">
-                Add Google credentials to the Worker and your email to <code className="text-ink">ADMIN_EMAILS</code>. Then you sign in with Google instead of the
-                password and keep all your websites.{' '}
-                <a className="font-medium text-visitors hover:underline" href={GOOGLE_GUIDE} target="_blank" rel="noreferrer">
-                  How to set it up ↗
-                </a>
-              </p>
-            )}
+              <span className="flex items-center gap-1.5 text-xs text-stone-500">
+                <img src="/google.svg" width="12" height="12" alt="" />
+                {me.hosted ? 'Connected' : 'Set up Google'}
+              </span>
+            </button>
           </div>
 
           <div className="mt-1 border-t border-stone-100 pt-1">
