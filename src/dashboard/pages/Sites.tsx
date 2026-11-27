@@ -250,7 +250,7 @@ function Sparkline({ series }: { series?: Point[] }) {
           <YAxis yAxisId="v" hide domain={[0, (max: number) => Math.max(4, max)]} />
           {/* Payments sit low and soft under the line: present at a glance, never louder than the traffic. */}
           <YAxis yAxisId="r" hide domain={[0, (max: number) => Math.max(1, max * 2.5)]} />
-          <Bar yAxisId="r" dataKey="revenue" fill={c.revenue} fillOpacity={0.55} radius={[3, 3, 1, 1]} maxBarSize={5} minPointSize={0} isAnimationActive={false} />
+          <Bar yAxisId="r" dataKey="revenue" fill={c.revenue} fillOpacity={0.9} radius={[3, 3, 1, 1]} maxBarSize={10} minPointSize={0} isAnimationActive={false} />
           <Area yAxisId="v" type="basis" dataKey="visitors" stroke={c.visitors} strokeWidth={1.75} strokeLinecap="round" fill={`url(#spark-${c.theme})`} isAnimationActive={false} />
         </ComposedChart>
       </ResponsiveContainer>
