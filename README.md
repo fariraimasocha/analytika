@@ -64,7 +64,7 @@ npm run build                     # builds the dashboard once
 npm run dev                       # starts the API (port 8787) and the dashboard (port 5173)
 ```
 
-Open **http://localhost:5173** for the public landing page and interactive sample dashboard. **Sign in** opens
+Open **http://localhost:5173** for the public landing page and an interactive preview using the actual dashboard components with sample data. **Sign in** opens
 Google sign-in when configured, or the owner password form at `/login`. The existing `/admin-login` URL also works.
 Public site dashboards remain available at their direct `/site/<id>` URLs.
 

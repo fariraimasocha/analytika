@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 export type Theme = 'light' | 'dark';
 const KEY = 'oa_theme';
@@ -29,11 +30,30 @@ export function initTheme() {
   media.addEventListener('change', () => !saved() && apply(media.matches ? 'dark' : 'light'));
 }
 
+let themeTransition: ViewTransition | undefined;
+let transitionCleanup: ReturnType<typeof setTimeout> | undefined;
+
 export function setTheme(theme: Theme) {
   try {
     localStorage.setItem(KEY, theme);
   } catch {}
-  apply(theme);
+  if (theme === current()) return;
+  themeTransition?.skipTransition();
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    apply(theme);
+    return;
+  }
+  if (typeof document.startViewTransition === 'function') {
+    themeTransition = document.startViewTransition(() => flushSync(() => apply(theme)));
+    void themeTransition.finished.catch(() => {});
+  } else {
+    // Older browsers blend theme colours only while the switch is happening.
+    clearTimeout(transitionCleanup);
+    document.documentElement.classList.add('theme-switching');
+    void document.documentElement.offsetWidth;
+    apply(theme);
+    transitionCleanup = setTimeout(() => document.documentElement.classList.remove('theme-switching'), 220);
+  }
 }
 
 /** The theme on screen. */

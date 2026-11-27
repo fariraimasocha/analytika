@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { Query, Site } from './api';
+import type { BreakdownRow, Query, Site } from './api';
 
 export interface Dash {
   site: Site;
@@ -13,6 +13,9 @@ export interface Dash {
   money: (minor: number, compact?: boolean) => string;
   addFilter: (key: string, value: string) => void;
   openVisitor: (visitorId: string) => void;
+  /** Landing-page demo: breakdown rows by dim, used instead of fetching. */
+  demo?: Record<string, BreakdownRow[]>;
+  preferencePrefix?: string;
 }
 
 export const DashContext = createContext<Dash | null>(null);

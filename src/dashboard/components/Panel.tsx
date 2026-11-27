@@ -146,14 +146,16 @@ const Tip = ({ label, value }: { label: string; value: string }) => (
 );
 
 export function Panel({ tabs }: { tabs: TabDef[] }) {
-  const { site, base, q, reloadKey, addFilter, money } = useDash();
-  const [saved, setActive] = usePref(`ml_tab_${tabs[0].dim}`, tabs[0].dim);
+  const { site, base, q, reloadKey, addFilter, money, demo, preferencePrefix = '' } = useDash();
+  const [saved, setActive] = usePref(`${preferencePrefix}ml_tab_${tabs[0].dim}`, tabs[0].dim);
   const active = tabs.some((t) => t.dim === saved) ? saved : tabs[0].dim;
-  const [sort, setSort] = usePref<'visitors' | 'revenue'>(`ml_sort_${tabs[0].dim}`, 'visitors');
+  const [sort, setSort] = usePref<'visitors' | 'revenue'>(`${preferencePrefix}ml_sort_${tabs[0].dim}`, 'visitors');
   const [details, setDetails] = useState(false);
   const [search, setSearch] = useState('');
   const tab = tabs.find((t) => t.dim === active)!;
-  const { data, loading, error } = useApi<BreakdownRow[]>(`${base}/${site.id}/breakdown?${qs(q, { dim: active })}`, reloadKey);
+  const fetched = useApi<BreakdownRow[]>(demo ? null : `${base}/${site.id}/breakdown?${qs(q, { dim: active })}`, reloadKey);
+  const { loading, error } = fetched;
+  const data = demo ? (demo[active] ?? []) : fetched.data;
 
   const pick = (r: BreakdownRow) => {
     if (!tab.filter) return;

@@ -24,9 +24,9 @@ function Change({ cur, prev, invert = false }: { cur: number; prev: number; inve
 
 /** The numbers across the top, then the chart. Clicking Visitors or Revenue shows or hides it on the chart. */
 export function OverviewCard({ data }: { data: Overview | null; onLive?: () => void }) {
-  const { money } = useDash();
+  const { money, preferencePrefix = '' } = useDash();
   const color = useChartColors();
-  const [hidden, setHidden] = usePref<Record<Metric, boolean>>('ml_chart_hidden', { visitors: false, revenue: false });
+  const [hidden, setHidden] = usePref<Record<Metric, boolean>>(`${preferencePrefix}ml_chart_hidden`, { visitors: false, revenue: false });
   const c = data?.current;
   const p = data?.previous;
 
