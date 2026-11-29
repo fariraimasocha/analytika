@@ -18,6 +18,7 @@ import { useApi } from '../lib/useApi';
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const PERIODS = [
+  { value: 'today', label: 'Today', phrase: 'Today', span: DAY },
   { value: '24h', label: '24 hours', phrase: 'In the last 24 hours', span: DAY },
   { value: '7d', label: '7 days', phrase: 'In the last 7 days', span: 7 * DAY },
   { value: '30d', label: '30 days', phrase: 'In the last 30 days', span: 30 * DAY },

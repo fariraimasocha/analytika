@@ -1,6 +1,6 @@
 import type { Context } from 'hono';
 import type { AppEnv, Site } from './env';
-import { bucketLabels, bucketSql, resolveRange, tzOffset, type Range } from './lib/time';
+import { bucketLabels, bucketSql, resolveRange, startOfDay, tzOffset, type Range } from './lib/time';
 import { currencyDecimals } from './payments';
 
 /** Filters that live on the session row (clicking a row in the dashboard adds one of these). */
@@ -629,6 +629,17 @@ const SPARK_PERIODS: Record<string, [number, number]> = {
   '90d': [90 * 86_400_000, 45],
 };
 
+/** Rolling windows are fixed; "today" runs from UTC midnight to now, one bucket per hour so far. */
+function sparkWindow(period: string, now: number): { from: number; n: number } {
+  if (period === 'today') {
+    const from = startOfDay(now, 'UTC');
+    const span = Math.max(now - from, 1);
+    return { from, n: Math.max(1, Math.ceil(span / 3_600_000)) };
+  }
+  const [span, n] = SPARK_PERIODS[period] ?? SPARK_PERIODS['30d'];
+  return { from: now - span, n };
+}
+
 export interface SiteSpark {
   id: string;
   visitors: number;
@@ -646,9 +657,9 @@ export async function sparklines(db: D1Database, siteIds: string[], period: stri
     for (let i = 0; i < siteIds.length; i += 90) chunks.push(sparklines(db, siteIds.slice(i, i + 90), period, now));
     return (await Promise.all(chunks)).flat();
   }
-  const [span, n] = SPARK_PERIODS[period] ?? SPARK_PERIODS['30d'];
+  const { from, n } = sparkWindow(period, now);
+  const span = Math.max(now - from, 1);
   const width = span / n;
-  const from = now - span;
   const ids = siteIds.map(() => '?').join(', ');
   const bucket = (col: string) => `MIN(${n - 1}, CAST((${col} - ${from}) / ${width} AS INTEGER))`;
 
