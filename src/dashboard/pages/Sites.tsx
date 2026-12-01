@@ -124,7 +124,7 @@ export function Sites({ readOnly = false }: { readOnly?: boolean }) {
         </div>
       ) : (
         <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {!sites && [0, 1, 2].map((i) => <div key={i} className="card h-[188px] animate-pulse" />)}
+          {!sites && [0, 1, 2].map((i) => <div key={i} className="card h-[172px] animate-pulse" />)}
           {sites && sites.length > 1 && <AllSitesCard sites={sites} sparks={sparks} />}
           {sites?.map((s) => (
             <SiteCard key={s.id} site={s} spark={bySite.get(s.id)} readOnly={readOnly} />
@@ -168,7 +168,7 @@ function AllSitesCard({ sites, sparks }: { sites: Site[]; sparks: SiteSpark[] | 
     revenue.set(c, (revenue.get(c) ?? 0) + s.revenue);
   }
   return (
-    <div className="card flex flex-col p-6">
+    <div className="card flex flex-col p-5">
       <div className="flex h-9 items-center gap-3">
         <div className="flex -space-x-1.5">
           {sites.slice(0, 3).map((s) => (
@@ -188,7 +188,7 @@ function AllSitesCard({ sites, sparks }: { sites: Site[]; sparks: SiteSpark[] | 
 
 function SiteCard({ site, spark, readOnly }: { site: Site; spark?: SiteSpark; readOnly: boolean }) {
   return (
-    <div className="card group relative flex flex-col p-6 transition-[border-color,box-shadow] hover:border-stone-300 hover:shadow-md">
+    <div className="card group relative flex flex-col p-5 transition-[border-color,box-shadow] hover:border-stone-300 hover:shadow-md">
       <div className="flex h-9 items-center gap-3">
         <Favicon domain={site.domain} size={22} />
         <button
@@ -236,17 +236,17 @@ const anim = {
 /** Same height in every card, quiet or busy, so the grid lines up. */
 function Sparkline({ series }: { series?: Point[] }) {
   const c = useChartColors();
-  if (!series) return <div className="mt-4 h-20 animate-pulse rounded-lg bg-stone-100" />;
+  if (!series) return <div className="mt-3 h-14 animate-pulse rounded-lg bg-stone-100" />;
   // Nothing in the period: a quiet baseline, not a solid line that reads like data.
   if (!series.some((p) => p.visitors || p.revenue)) {
     return (
-      <div className="mt-4 flex h-20 items-end pb-0.5" aria-hidden="true">
+      <div className="mt-3 flex h-14 items-end pb-0.5" aria-hidden="true">
         <div className="w-full border-t border-dashed border-stone-300" />
       </div>
     );
   }
   return (
-    <div className="mt-4 h-20">
+    <div className="mt-3 h-14">
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={series} margin={{ top: 4, right: 0, bottom: 2, left: 0 }}>
           <defs>
@@ -269,7 +269,7 @@ function Sparkline({ series }: { series?: Point[] }) {
 function Totals({ visitors, revenue }: { visitors?: number; revenue?: Money[] }) {
   const paid = revenue?.filter((r) => r.amount !== 0) ?? [];
   return (
-    <div className="mt-3 text-sm text-stone-500">
+    <div className="mt-2 text-sm text-stone-500">
       <span className="num font-semibold text-ink">{visitors === undefined ? '—' : fmtNumber(visitors)}</span> visitors
       {' · '}
       <span className={`num font-semibold ${paid.length ? 'text-revenueInk' : 'text-ink'}`}>
