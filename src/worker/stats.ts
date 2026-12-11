@@ -262,7 +262,9 @@ export async function overview(ctx: Ctx) {
       .bind(...cur.params),
     db
       .prepare(
-        `SELECT ${pb} AS b, SUM(p.amount) AS revenue, SUM(CASE WHEN p.kind = 'payment' THEN 1 ELSE 0 END) AS payments
+        `SELECT ${pb} AS b, SUM(p.amount) AS revenue, SUM(CASE WHEN p.kind = 'payment' THEN 1 ELSE 0 END) AS payments,
+                SUM(CASE WHEN p.kind = 'payment' AND p.renewal = 1 THEN p.amount ELSE 0 END) AS recurring,
+                SUM(CASE WHEN p.kind = 'payment' AND p.renewal = 1 THEN 1 ELSE 0 END) AS renewals
          FROM ${curPay.sql} GROUP BY b`,
       )
       .bind(...curPay.params),
@@ -282,6 +284,9 @@ export async function overview(ctx: Ctx) {
     pageviews: (visitorsBy.get(b)?.pageviews ?? 0) + (importedBy.get(b)?.pageviews ?? 0),
     revenue: (revenueBy.get(b)?.revenue ?? 0) + (importedBy.get(b)?.revenue ?? 0),
     payments: (revenueBy.get(b)?.payments ?? 0) + (importedBy.get(b)?.payments ?? 0),
+    // ponytail: imported (DataFast) revenue has no renewal flag, so it counts as new.
+    recurring: revenueBy.get(b)?.recurring ?? 0,
+    renewals: revenueBy.get(b)?.renewals ?? 0,
   }));
   const cover = icover.results[0] as { first: string | null; last: string | null; origin: string | null } | undefined;
 

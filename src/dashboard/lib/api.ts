@@ -93,7 +93,7 @@ export interface Overview {
   current: Kpis;
   previous: Kpis;
   online: number;
-  series: { bucket: string; visitors: number; pageviews: number; revenue: number; payments: number }[];
+  series: { bucket: string; visitors: number; pageviews: number; revenue: number; payments: number; recurring: number; renewals: number }[];
   /** Days of history imported from another tool (DataFast), as daily totals. */
   imported?: { from: string; to: string; origin: string } | null;
 }

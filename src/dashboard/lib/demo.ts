@@ -47,7 +47,7 @@ export function demoData(days: number, filter: DemoFilter = null, now = new Date
     const visitors = Math.round(dailyVisitors*trafficShare);
     const revenue = Math.round(sales*revenueShare);
     const payments = revenue ? Math.max(1,Math.round((sales===59800?2:1)*revenueShare)) : 0;
-    return {bucket:new Date(end-(179-i)*86400000).toISOString().slice(0,10),visitors,pageviews:Math.round(visitors*(1.42+((i*7)%13)/20)),revenue,payments};
+    return {bucket:new Date(end-(179-i)*86400000).toISOString().slice(0,10),visitors,pageviews:Math.round(visitors*(1.42+((i*7)%13)/20)),revenue,payments,recurring:0,renewals:0};
   });
   const series = history.slice(-days);
   const previousSeries = history.slice(-days*2,-days);
