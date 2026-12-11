@@ -137,12 +137,20 @@ export function OverviewCard({ data }: { data: Overview | null; onLive?: () => v
                       <Row color="bg-visitors" label="Visitors" value={fmtNumber(d.visitors)} />
                       <Row color="bg-stone-300" label="Pageviews" value={fmtNumber(d.pageviews)} />
                       <Row color="bg-revenue" label="Revenue" value={money(d.revenue)} />
-                      {d.payments > 0 && <Row color="bg-revenueSoft" label="Payments" value={String(d.payments)} />}
+                      {d.payments - d.renewals > 0 && (
+                        <Row color="bg-revenue" label="New" value={`${money(d.revenue - d.recurring)} · ${d.payments - d.renewals}`} />
+                      )}
+                      {d.renewals > 0 && <Row color="bg-revenue/50" label="Recurring" value={`${money(d.recurring)} · ${d.renewals}`} />}
                     </div>
                   );
                 }}
               />
-              {!hidden.revenue && <Bar yAxisId="r" dataKey="revenue" fill={color.revenue} radius={[3, 3, 0, 0]} maxBarSize={28} isAnimationActive={drawIn} animationDuration={700} />}
+              {!hidden.revenue && (
+                <Bar yAxisId="r" stackId="rev" dataKey={(d: Overview['series'][0]) => d.revenue - d.recurring} fill={color.revenue} radius={[3, 3, 0, 0]} maxBarSize={28} isAnimationActive={drawIn} animationDuration={700} />
+              )}
+              {!hidden.revenue && (
+                <Bar yAxisId="r" stackId="rev" dataKey="recurring" fill={color.revenue} fillOpacity={0.5} radius={[3, 3, 0, 0]} maxBarSize={28} isAnimationActive={drawIn} animationDuration={700} />
+              )}
               {!hidden.visitors && (
                 <Area
                   yAxisId="v"
