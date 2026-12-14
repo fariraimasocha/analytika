@@ -37,6 +37,31 @@ function manifest(name: string): Plugin {
   };
 }
 
+/** Link previews (WhatsApp, X, LinkedIn). They need a full image URL, so this only runs when VITE_APP_URL is set. */
+function socialTags(name: string, url?: string): Plugin {
+  return {
+    name: 'social-tags',
+    transformIndexHtml() {
+      if (!url) return []; // ponytail: no host known, no image tags; relative og:image is ignored by every scraper
+      const base = url.replace(/\/$/, '');
+      const desc = 'Know who visits, where they come from, and what makes them stay. Simple, open-source website analytics.';
+      const meta = (attr: 'property' | 'name', key: string, content: string) =>
+        ({ tag: 'meta', attrs: { [attr]: key, content }, injectTo: 'head' as const });
+      return [
+        meta('property', 'og:url', base + '/'),
+        meta('property', 'og:image', base + '/og.png'),
+        meta('property', 'og:image:width', '1200'),
+        meta('property', 'og:image:height', '630'),
+        meta('property', 'og:image:alt', `${name} dashboard`),
+        meta('name', 'twitter:card', 'summary_large_image'),
+        meta('name', 'twitter:title', `${name}: less guessing, more understanding`),
+        meta('name', 'twitter:description', desc),
+        meta('name', 'twitter:image', base + '/og.png'),
+      ];
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ROOT, 'VITE_');
   return {
@@ -44,7 +69,11 @@ export default defineConfig(({ mode }) => {
     // .env and .env.local live at the project root, next to package.json.
     envDir: ROOT,
     publicDir: '../../public',
-    plugins: [react(), manifest(env.VITE_APP_NAME || 'Analytika')],
+    plugins: [
+      react(),
+      manifest(env.VITE_APP_NAME || 'Analytika'),
+      socialTags(env.VITE_APP_NAME || 'Analytika', env.VITE_APP_URL),
+    ],
     build: { outDir: '../../dist', emptyOutDir: true, chunkSizeWarningLimit: 1200 },
     server: {
       port: 5173,
