@@ -136,7 +136,7 @@ export function Settings({ siteId }: { siteId: string }) {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-        <nav className="flex shrink-0 gap-0.5 overflow-x-auto border-b border-stone-200 bg-surface px-3 py-2 sm:w-52 sm:flex-col sm:overflow-visible sm:border-b-0 sm:border-r sm:py-4" aria-label="Settings sections">
+        <nav className="flex shrink-0 gap-0.5 overflow-x-auto border-b border-stone-200 bg-surface px-3 py-2 sm:w-52 sm:flex-col sm:overflow-y-auto sm:border-b-0 sm:border-r sm:py-4" aria-label="Settings sections">
           {TABS.map((t) => (
             <button
               key={t.id}

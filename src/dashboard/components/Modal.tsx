@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { CloseIcon } from './Icons';
 
 /**
@@ -50,7 +51,8 @@ export function Modal({
   }, [open]);
 
   if (!open) return null;
-  return (
+  // In <body>, because an animated ancestor (.oa-rise) would trap position: fixed.
+  return createPortal(
     <div
       className={`fixed inset-0 z-50 flex bg-stone-950/45 ${
         side ? 'justify-end' : sheet ? 'items-end justify-center' : 'items-start justify-center overflow-y-auto p-3 sm:p-6 sm:pt-[9vh]'
@@ -90,6 +92,7 @@ export function Modal({
           </>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
