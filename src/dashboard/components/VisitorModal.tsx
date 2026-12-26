@@ -101,7 +101,7 @@ function ProfileBody({ id, p }: { id: string; p: Profile }) {
     .join('\n\n');
 
   return (
-    <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] overflow-y-auto lg:grid-cols-[260px_minmax(0,1fr)_300px] lg:grid-rows-1 lg:overflow-hidden">
+    <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[260px_minmax(0,1fr)_300px] lg:grid-rows-1 lg:overflow-hidden">
       {/* Who */}
       <aside className="border-b border-stone-200 px-6 pb-6 pt-2 lg:overflow-y-auto lg:border-b-0 lg:border-r">
         <Avatar id={id} size={76} />
@@ -127,7 +127,7 @@ function ProfileBody({ id, p }: { id: string; p: Profile }) {
       </aside>
 
       {/* What they did */}
-      <section className="flex min-h-0 flex-col lg:overflow-hidden">
+      <section className="flex flex-col lg:min-h-0 lg:overflow-hidden">
         <div className="flex items-center justify-between gap-2 px-6 py-3">
           <h3 className="text-sm font-semibold">Activity</h3>
           <div className="flex items-center gap-1">
