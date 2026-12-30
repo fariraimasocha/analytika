@@ -1081,8 +1081,12 @@ function ApiSetup({ site, origin, onKeyRotated }: RevenueProps) {
     "amount": 29.99,
     "currency": "${site.currency}",
     "visitor_id": "<ml_vid cookie>",
-    "email": "jane@acme.com"
+    "email": "jane@acme.com",
+    "provider": "ecocash"
   }'`}</Code>
+      <p className="mt-2 text-sm text-stone-500">
+        <code>provider</code> is optional: it names the payment method, like EcoCash, and is shown next to each payment.
+      </p>
     </>
   );
 }

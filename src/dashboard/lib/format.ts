@@ -108,3 +108,10 @@ export function countryName(cc: string | null | undefined): string {
 export function shortId(id: string) {
   return id.replace(/-/g, '').slice(0, 6);
 }
+
+/** The payment method sent through the payments API ("ecocash" → "EcoCash"). Built-in providers get no label. */
+export function paymentMethod(provider: string | null | undefined): string | null {
+  if (!provider || ['dodo', 'stripe', 'polar', 'api'].includes(provider)) return null;
+  // ponytail: one known name; others are capitalised. Add names here as people use them.
+  return provider === 'ecocash' ? 'EcoCash' : provider[0].toUpperCase() + provider.slice(1);
+}
