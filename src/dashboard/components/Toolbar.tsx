@@ -66,7 +66,7 @@ export function Dropdown({ button, children, align = 'left' }: { button: ReactNo
   );
 }
 
-function itemCls(active: boolean) {
+export function itemCls(active: boolean) {
   return `flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-stone-100 ${active ? 'font-medium text-ink' : 'text-stone-600'}`;
 }
 

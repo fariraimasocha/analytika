@@ -358,7 +358,7 @@ app.use('/api/sites-overview', requireUser);
 app.get('/api/sites-overview', async (c) => {
   const access = siteAccessSql(c.env, c.get('user'));
   const rows = await c.env.DB.prepare(`SELECT s.id FROM sites s WHERE ${access.sql}`).bind(...access.params).all<{ id: string }>();
-  return c.json(await sparklines(c.env.DB, rows.results.map((r) => r.id), c.req.query('period') ?? '30d'));
+  return c.json(await sparklines(c.env.DB, rows.results.map((r) => r.id), c.req.query('period') ?? '30d', Date.now(), { from: c.req.query('from'), to: c.req.query('to') }));
 });
 
 app.post('/api/sites', async (c) => {
@@ -813,7 +813,7 @@ app.get('/api/public/sites', publicCache, async (c) => {
 // Totals and sparklines for the public landing page's website cards.
 app.get('/api/public/sites-overview', publicCache, async (c) => {
   const r = await c.env.DB.prepare('SELECT id FROM sites WHERE public = 1').all<{ id: string }>();
-  return c.json(await sparklines(c.env.DB, r.results.map((s) => s.id), c.req.query('period') ?? '30d'));
+  return c.json(await sparklines(c.env.DB, r.results.map((s) => s.id), c.req.query('period') ?? '30d', Date.now(), { from: c.req.query('from'), to: c.req.query('to') }));
 });
 app.use('/api/public/sites/:id', publicCache, loadPublicSite);
 app.use('/api/public/sites/:id/*', publicCache, loadPublicSite);

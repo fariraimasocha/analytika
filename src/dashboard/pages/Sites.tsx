@@ -4,7 +4,8 @@ import { currencyDecimals } from '../../shared/currency';
 import { navigate } from '../App';
 import { AddSiteDialog } from '../components/AddSiteDialog';
 import { ConnectAI } from '../components/ConnectAI';
-import { Favicon, GearIcon, PlusIcon, RefreshIcon, SparkIcon } from '../components/Icons';
+import { ChevronDownIcon, Favicon, GearIcon, PlusIcon, RefreshIcon, SparkIcon } from '../components/Icons';
+import { Dropdown, itemCls } from '../components/Toolbar';
 import { LivePayments } from '../components/LivePayments';
 import { Logo } from '../components/Logo';
 import { ProfileMenu } from '../components/ProfileMenu';
@@ -15,16 +16,27 @@ import { usePref } from '../lib/prefs';
 import { useChartColors } from '../lib/theme';
 import { useApi } from '../lib/useApi';
 
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
-const PERIODS = [
-  { value: 'today', label: 'Today', phrase: 'Today', span: DAY },
-  { value: '24h', label: '24 hours', phrase: 'In the last 24 hours', span: DAY },
-  { value: '7d', label: '7 days', phrase: 'In the last 7 days', span: 7 * DAY },
-  { value: '30d', label: '30 days', phrase: 'In the last 30 days', span: 30 * DAY },
-  { value: '90d', label: '90 days', phrase: 'In the last 90 days', span: 90 * DAY },
+type Period = { value: string; label: string; phrase: string };
+const PERIODS: Period[] = [
+  { value: 'today', label: 'Today', phrase: 'Today' },
+  { value: '24h', label: 'Last 24 hours', phrase: 'In the last 24 hours' },
+  { value: '7d', label: 'Last 7 days', phrase: 'In the last 7 days' },
+  { value: '30d', label: 'Last 30 days', phrase: 'In the last 30 days' },
+  { value: '60d', label: 'Last 60 days', phrase: 'In the last 60 days' },
+  { value: '90d', label: 'Last 90 days', phrase: 'In the last 90 days' },
+  { value: '12m', label: 'Last 12 months', phrase: 'In the last 12 months' },
 ];
-type Period = (typeof PERIODS)[number];
+// A custom range is saved as "custom:2026-12-01:2026-12-15" (UTC days, both included).
+const fmtDay = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+function parsePeriod(value: string): { period: Period; query: string; from?: string; to?: string } {
+  const [kind, from, to] = value.split(':');
+  if (kind === 'custom' && from && to) {
+    const label = from === to ? fmtDay(from) : `${fmtDay(from)} – ${fmtDay(to)}`;
+    return { period: { value, label, phrase: from === to ? `On ${label}` : `From ${fmtDay(from)} to ${fmtDay(to)}` }, query: `period=custom&from=${from}&to=${to}`, from, to };
+  }
+  const period = PERIODS.find((p) => p.value === value) ?? PERIODS[1];
+  return { period, query: `period=${period.value}` };
+}
 const AUTO_REFRESH_MS = 60_000;
 
 type Point = { visitors: number; revenue: number };
@@ -42,9 +54,9 @@ export function Sites({ readOnly = false }: { readOnly?: boolean }) {
   const [reloadKey, setReloadKey] = useState(0);
   const base = readOnly ? '/api/public' : '/api';
   const { data: sites, loading: loadingSites } = useApi<Site[]>(`${base}/sites`, reloadKey);
-  const { data: sparks, loading: loadingSparks } = useApi<SiteSpark[]>(`${base}/sites-overview?period=${periodValue}`, reloadKey);
+  const { period, query, from, to } = parsePeriod(periodValue);
+  const { data: sparks, loading: loadingSparks } = useApi<SiteSpark[]>(`${base}/sites-overview?${query}`, reloadKey);
   const loading = loadingSites || loadingSparks;
-  const period = PERIODS.find((p) => p.value === periodValue) ?? PERIODS[0];
 
   useEffect(() => {
     if (!readOnly && sites && !sites.length) setAdding(true);
@@ -96,13 +108,7 @@ export function Sites({ readOnly = false }: { readOnly?: boolean }) {
         </div>
         {sites && sites.length > 0 && (
           <div className="flex items-center gap-1.5">
-            <div className="tabs" role="tablist" aria-label="Period">
-              {PERIODS.map((p) => (
-                <button key={p.value} role="tab" aria-selected={period.value === p.value} className={`tab ${period.value === p.value ? 'tab-active' : ''}`} onClick={() => setPeriod(p.value)}>
-                  {p.label}
-                </button>
-              ))}
-            </div>
+            <PeriodPicker period={period} from={from} to={to} onChange={setPeriod} />
             <button className="icon-btn" onClick={() => setReloadKey((k) => k + 1)} aria-label="Refresh" title="Refresh">
               <RefreshIcon size={17} spinning={loading} />
             </button>
@@ -134,6 +140,57 @@ export function Sites({ readOnly = false }: { readOnly?: boolean }) {
       {!readOnly && <AddSiteDialog open={adding} onClose={() => setAdding(false)} />}
       {!readOnly && <ConnectAI open={connecting} onClose={() => setConnecting(false)} />}
     </div>
+  );
+}
+
+/** The period dropdown: preset windows, then a from/to date range. */
+function PeriodPicker({ period, from, to, onChange }: { period: Period; from?: string; to?: string; onChange: (value: string) => void }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const [start, setStart] = useState(from ?? '');
+  const [end, setEnd] = useState(to ?? today);
+  return (
+    <Dropdown
+      align="right"
+      button={
+        <button className="btn h-9" aria-label="Period">
+          {period.label} <ChevronDownIcon />
+        </button>
+      }
+    >
+      {(close) => (
+        <>
+          {PERIODS.map((p) => (
+            <button
+              key={p.value}
+              className={itemCls(period.value === p.value)}
+              onClick={() => {
+                close();
+                onChange(p.value);
+              }}
+            >
+              {p.label}
+            </button>
+          ))}
+          <div className="my-1 border-t border-stone-100" />
+          <form
+            className="space-y-2 p-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!start || !end) return;
+              close();
+              onChange(`custom:${start}:${end < start ? start : end}`);
+            }}
+          >
+            <div className="text-xs text-stone-500">Pick dates</div>
+            <input type="date" aria-label="From" className="input py-1.5" max={today} value={start} onChange={(e) => setStart(e.target.value)} />
+            <input type="date" aria-label="To" className="input py-1.5" max={today} value={end} onChange={(e) => setEnd(e.target.value)} />
+            <button className="btn-dark w-full" disabled={!start || !end}>
+              Show these dates
+            </button>
+          </form>
+        </>
+      )}
+    </Dropdown>
   );
 }
 

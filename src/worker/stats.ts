@@ -631,18 +631,34 @@ const SPARK_PERIODS: Record<string, [number, number]> = {
   '24h': [86_400_000, 24],
   '7d': [7 * 86_400_000, 28],
   '30d': [30 * 86_400_000, 30],
+  '60d': [60 * 86_400_000, 30],
   '90d': [90 * 86_400_000, 45],
+  '12m': [365 * 86_400_000, 52],
 };
 
-/** Rolling windows are fixed; "today" runs from UTC midnight to now, one bucket per hour so far. */
-function sparkWindow(period: string, now: number): { from: number; n: number } {
+const DAY_MS = 86_400_000;
+
+/**
+ * Rolling windows are fixed; "today" runs from UTC midnight to now, one bucket per hour so far.
+ * "custom" covers whole UTC days `from`..`to` (YYYY-MM-DD, both included), cut off at now: hourly up to
+ * two days, then one bucket per day, at most 60.
+ */
+export function sparkWindow(period: string, now: number, custom?: { from?: string; to?: string }): { from: number; to: number; n: number } {
   if (period === 'today') {
     const from = startOfDay(now, 'UTC');
     const span = Math.max(now - from, 1);
-    return { from, n: Math.max(1, Math.ceil(span / 3_600_000)) };
+    return { from, to: now, n: Math.max(1, Math.ceil(span / 3_600_000)) };
+  }
+  const day = (d?: string) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? Date.parse(d + 'T00:00:00Z') : NaN);
+  const cf = day(custom?.from);
+  const ct = day(custom?.to);
+  if (period === 'custom' && cf <= ct && cf < now) {
+    const to = Math.min(ct + DAY_MS, now);
+    const days = Math.ceil((to - cf) / DAY_MS);
+    return { from: cf, to, n: days <= 2 ? Math.max(1, Math.ceil((to - cf) / 3_600_000)) : Math.min(days, 60) };
   }
   const [span, n] = SPARK_PERIODS[period] ?? SPARK_PERIODS['30d'];
-  return { from: now - span, n };
+  return { from: now - span, to: now, n };
 }
 
 export interface SiteSpark {
@@ -654,25 +670,31 @@ export interface SiteSpark {
 }
 
 /** Totals and a small visitors/revenue series for every site the user can see, in one round trip. */
-export async function sparklines(db: D1Database, siteIds: string[], period: string, now = Date.now()): Promise<SiteSpark[]> {
+export async function sparklines(
+  db: D1Database,
+  siteIds: string[],
+  period: string,
+  now = Date.now(),
+  custom?: { from?: string; to?: string },
+): Promise<SiteSpark[]> {
   if (!siteIds.length) return [];
   // D1 allows 100 bound parameters per statement.
   if (siteIds.length > 90) {
     const chunks = [];
-    for (let i = 0; i < siteIds.length; i += 90) chunks.push(sparklines(db, siteIds.slice(i, i + 90), period, now));
+    for (let i = 0; i < siteIds.length; i += 90) chunks.push(sparklines(db, siteIds.slice(i, i + 90), period, now, custom));
     return (await Promise.all(chunks)).flat();
   }
-  const { from, n } = sparkWindow(period, now);
-  const span = Math.max(now - from, 1);
+  const { from, to, n } = sparkWindow(period, now, custom);
+  const span = Math.max(to - from, 1);
   const width = span / n;
   const ids = siteIds.map(() => '?').join(', ');
   const bucket = (col: string) => `MIN(${n - 1}, CAST((${col} - ${from}) / ${width} AS INTEGER))`;
 
   const [totals, pay, online, vs, rs, imported] = await db.batch([
     db
-      .prepare(`SELECT site_id, COUNT(DISTINCT visitor_id) AS v FROM sessions WHERE site_id IN (${ids}) AND started_at >= ? GROUP BY site_id`)
-      .bind(...siteIds, from),
-    db.prepare(`SELECT site_id, SUM(amount) AS r FROM payments WHERE site_id IN (${ids}) AND ts >= ? GROUP BY site_id`).bind(...siteIds, from),
+      .prepare(`SELECT site_id, COUNT(DISTINCT visitor_id) AS v FROM sessions WHERE site_id IN (${ids}) AND started_at >= ? AND started_at < ? GROUP BY site_id`)
+      .bind(...siteIds, from, to),
+    db.prepare(`SELECT site_id, SUM(amount) AS r FROM payments WHERE site_id IN (${ids}) AND ts >= ? AND ts < ? GROUP BY site_id`).bind(...siteIds, from, to),
     db
       .prepare(
         `SELECT site_id, COUNT(DISTINCT visitor_id) AS n FROM events
@@ -682,12 +704,12 @@ export async function sparklines(db: D1Database, siteIds: string[], period: stri
     db
       .prepare(
         `SELECT site_id, ${bucket('started_at')} AS b, COUNT(DISTINCT visitor_id) AS v FROM sessions
-         WHERE site_id IN (${ids}) AND started_at >= ? GROUP BY site_id, b`,
+         WHERE site_id IN (${ids}) AND started_at >= ? AND started_at < ? GROUP BY site_id, b`,
       )
-      .bind(...siteIds, from),
+      .bind(...siteIds, from, to),
     db
-      .prepare(`SELECT site_id, ${bucket('ts')} AS b, SUM(amount) AS r FROM payments WHERE site_id IN (${ids}) AND ts >= ? GROUP BY site_id, b`)
-      .bind(...siteIds, from),
+      .prepare(`SELECT site_id, ${bucket('ts')} AS b, SUM(amount) AS r FROM payments WHERE site_id IN (${ids}) AND ts >= ? AND ts < ? GROUP BY site_id, b`)
+      .bind(...siteIds, from, to),
     // Imported history: whole days, placed by the site's own timezone below.
     db
       .prepare(
@@ -713,7 +735,7 @@ export async function sparklines(db: D1Database, siteIds: string[], period: stri
     // A day counts where its middle falls, so a window that starts mid-day takes the day only if most of it is inside.
     const utcMidnight = Date.parse(row.day + 'T00:00:00Z');
     const mid = utcMidnight - tzOffset(row.timezone, utcMidnight) + 43_200_000;
-    if (mid < from || mid >= now) continue;
+    if (mid < from || mid >= to) continue;
     const s = out.get(row.site_id)!;
     const b = Math.min(n - 1, Math.floor((mid - from) / width));
     s.visitors += row.visitors;
