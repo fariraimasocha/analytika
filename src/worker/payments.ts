@@ -630,10 +630,17 @@ export async function siteFromApiKey(c: Context<AppEnv>): Promise<Site | null> {
   return c.env.DB.prepare('SELECT * FROM sites WHERE api_key = ?').bind(key).first<Site>();
 }
 
+/** The payment method an API caller named ("EcoCash" → 'ecocash'). Never a built-in integration, so API payments can't pass as those. */
+export function apiProvider(raw: unknown): string {
+  const p = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  return /^[a-z0-9_-]{1,24}$/.test(p) && !['dodo', 'stripe', 'polar'].includes(p) ? p : 'api';
+}
+
 /**
  * Generic payments API, for any provider without a built-in integration.
  * POST /api/v1/payments  Authorization: Bearer <site api key>
- * { "transaction_id": "...", "amount": 29.99, "currency": "USD", "visitor_id": "<ml_vid cookie>", "email": "..." }
+ * { "transaction_id": "...", "amount": 29.99, "currency": "USD", "visitor_id": "<ml_vid cookie>", "email": "...", "provider": "ecocash" }
+ * `provider` names the payment method (shown next to the payment); anything else is saved as 'api'.
  */
 export async function handlePaymentApi(c: Context<AppEnv>) {
   const site = await siteFromApiKey(c);
@@ -647,7 +654,7 @@ export async function handlePaymentApi(c: Context<AppEnv>) {
   const refunded = b.refunded === true;
   const res = await recordPayment(c.env.DB, site, {
     id: `${site.id}:${b.transaction_id}${refunded ? ':refund' : ''}`,
-    provider: 'api',
+    provider: apiProvider(b.provider),
     ts: typeof b.timestamp === 'string' ? Date.parse(b.timestamp) || Date.now() : Date.now(),
     amount: refunded ? -Math.abs(minor) : minor,
     kind: refunded ? 'refund' : 'payment',
