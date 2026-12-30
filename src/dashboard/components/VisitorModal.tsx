@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { displayName } from '../../shared/names';
 import { useDash } from '../lib/context';
-import { countryName, dayInTz, fmtCharged, fmtDuration } from '../lib/format';
+import { countryName, dayInTz, fmtCharged, fmtDuration, paymentMethod } from '../lib/format';
 import { useApi } from '../lib/useApi';
 import { CopyButton } from './CodeBlock';
 import { Avatar, BrowserIcon, CloseIcon, DeviceIcon, Flag, OSIcon, SourceIcon } from './Icons';
@@ -31,6 +31,7 @@ interface Payment {
   amount: number;
   kind: 'payment' | 'refund';
   renewal?: number | null;
+  provider?: string | null;
   original_amount?: number | null;
   original_currency?: string | null;
 }
@@ -181,7 +182,10 @@ function ProfileBody({ id, p }: { id: string; p: Profile }) {
                 <li key={x.id} className="flex items-center justify-between gap-3 px-3 py-2">
                   <span className="text-stone-600">
                     {new Intl.DateTimeFormat('en', { timeZone: tz, day: 'numeric', month: 'short' }).format(x.ts)}{' '}
-                    <span className="text-stone-400">{x.kind === 'refund' ? 'refund' : x.renewal ? 'renewal' : 'payment'}</span>
+                    <span className="text-stone-400">
+                      {x.kind === 'refund' ? 'refund' : x.renewal ? 'renewal' : 'payment'}
+                      {paymentMethod(x.provider) && ` · ${paymentMethod(x.provider)}`}
+                    </span>
                   </span>
                   <span className={`num font-medium ${x.amount < 0 ? 'text-red-500' : ''}`}>
                     {money(x.amount)}
@@ -296,11 +300,13 @@ function describe(it: Item, domain: string, money: (minor: number, compact?: boo
       const x = it.payment;
       const refund = x.kind === 'refund';
       const charged = fmtCharged(x.original_amount, x.original_currency);
+      const method = paymentMethod(x.provider);
       return {
-        text: `${refund ? 'Refunded' : x.renewal ? 'Renewed for' : 'Paid'} ${money(Math.abs(x.amount))}${charged ? ` (${charged})` : ''}`,
+        text: `${refund ? 'Refunded' : x.renewal ? 'Renewed for' : 'Paid'} ${money(Math.abs(x.amount))}${method ? ` with ${method}` : ''}${charged ? ` (${charged})` : ''}`,
         node: (
           <span className="font-medium">
             {refund ? 'Refunded' : x.renewal ? 'Renewed for' : 'Paid'} {money(Math.abs(x.amount))}
+            {method && <span className="font-normal text-stone-500"> with {method}</span>}
             {charged && <span className="ml-1 font-normal text-stone-400">({charged})</span>}
           </span>
         ),

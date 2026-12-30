@@ -3,7 +3,7 @@ import { usePref } from '../lib/prefs';
 import { api, qs, type BreakdownRow } from '../lib/api';
 import { displayName } from '../../shared/names';
 import { useDash } from '../lib/context';
-import { countryName, fmtAgo, fmtDateTime, fmtDuration, fmtNumber, fmtPct } from '../lib/format';
+import { countryName, fmtAgo, fmtDateTime, fmtDuration, fmtNumber, fmtPct, paymentMethod } from '../lib/format';
 import { useApi } from '../lib/useApi';
 import { Avatar, BrowserIcon, DeviceIcon, Flag, OSIcon, SourceIcon } from './Icons';
 
@@ -348,9 +348,14 @@ function Journey({ search }: { search: string }) {
                     os={r.os}
                     browser={r.browser}
                     badge={
-                      <span className="rounded-md border border-revenue/30 bg-revenueSoft/50 px-1.5 py-0.5 text-xs text-revenueInk">
-                        {r.renewal ? 'Returning' : 'Customer'}
-                      </span>
+                      <>
+                        <span className="rounded-md border border-revenue/30 bg-revenueSoft/50 px-1.5 py-0.5 text-xs text-revenueInk">
+                          {r.renewal ? 'Returning' : 'Customer'}
+                        </span>
+                        {paymentMethod(r.provider) && (
+                          <span className="ml-1 rounded-md border border-stone-200 px-1.5 py-0.5 text-xs text-stone-500">{paymentMethod(r.provider)}</span>
+                        )}
+                      </>
                     }
                   />
                 </td>
